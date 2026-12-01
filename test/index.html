@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-01-4';
+  var APP_VERSION = '2026-12-01-5';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1179,7 +1179,7 @@ function renderHeader(){
     <div class="brand"><span class="kr">반가워요</span><span class="sub display">Compagnon de coréen</span></div>
     <div class="top-right"></div>
   </header>`);
-  if(document.documentElement.getAttribute('data-deco')==='1') h.querySelector('.brand').insertAdjacentHTML('afterbegin','<span class="deco-hat" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 52"><g transform="rotate(-14 24 34)"><path d="M6 38 C4 22 12 8 27 6 C39 4 49 12 52 25 C46 19 38 18 32 22 C27 26 27 33 33 39 Z" fill="#D8362B"/><path d="M10 36 C9 24 14 13 24 9 C20 16 19 26 22 37 Z" fill="#B82A21"/><path d="M27 7 C37 6 45 12 49 21 C43 15 36 15 31 18 C34 13 32 9 27 7 Z" fill="#E9594C"/><path d="M2 38 C2 34 6 33 9 35 C11 32 16 32 18 35 C21 32 26 32 28 35 C31 32 36 33 37 37 C40 38 40 43 36 44 C34 47 29 47 27 44 C24 47 19 47 17 44 C14 47 9 46 8 43 C4 44 1 42 2 38 Z" fill="#FFFFFF" stroke="#E3DCD0" stroke-width="1"/><path d="M8 41 C12 43 16 41 18 42 M22 42 C26 44 31 42 34 41" stroke="#E9E3D8" stroke-width="1.4" fill="none" stroke-linecap="round"/><text x="24" y="28" text-anchor="middle" font-family="Noto Sans KR,sans-serif" font-weight="700" font-size="16" fill="#FFF8EE">한</text></g><circle cx="50" cy="29" r="6.3" fill="#FFFFFF" stroke="#E3DCD0" stroke-width="1"/><circle cx="48" cy="27" r="1.8" fill="#F3EEE6"/><circle cx="52" cy="31" r="1.5" fill="#F3EEE6"/></svg></span>');
+  if(document.documentElement.getAttribute('data-deco')==='1') h.querySelector('.brand').insertAdjacentHTML('afterbegin','<span class="deco-hat" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 64"><g transform="rotate(-8 40 34)"><path d="M9 38 C9 18 26 6 44 8 C58 10 68 22 72 40 L60 42 Z" fill="#D8362B"/><path d="M14 36 C15 22 26 12 38 10 C30 19 28 29 30 38 Z" fill="#B82A21"/><rect x="3" y="32" width="62" height="26" rx="13" fill="#fff" stroke="#E3DCD0"/><circle cx="72" cy="42" r="8" fill="#fff" stroke="#E3DCD0"/><path transform="translate(0,-.5)" d="M30.71 40.78C27.87 40.78 25.83 42.34 25.83 44.59C25.83 46.88 27.87 48.42 30.71 48.42C33.56 48.42 35.59 46.88 35.59 44.59C35.59 42.34 33.56 40.78 30.71 40.78ZM30.71 42.94C31.98 42.94 32.85 43.52 32.85 44.59C32.85 45.68 31.98 46.26 30.71 46.26C29.45 46.26 28.57 45.68 28.57 44.59C28.57 43.52 29.45 42.94 30.71 42.94ZM37.63 35.77V50.58H40.48V44.16H43.11V41.81H40.48V35.77ZM29.3 35.75V37.85H24.89V40.07H36.54V37.85H32.13V35.75ZM27.7 49.47V55.25H41.18V52.96H30.56V49.47Z" fill="#C0392B"/></g></svg></span>');
   const right = h.querySelector('.top-right');
   right.appendChild(el(`<div class="stat-pill">👤 <b>${escapeHtml(PROFILE.name)}</b>${PROFILE.role==='teacher'?' · professeur':''}</div>`));
   if(PROFILE.role==='student'){
