@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-01-5';
+  var APP_VERSION = '2026-12-01-6';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1153,7 +1153,6 @@ async function renderOnce(){
     grid.appendChild(sideEl);
     grid.appendChild(await renderMain());
     app.appendChild(grid);
-    if(state.space==='groupe'){ app.appendChild(await renderChatPanel()); }
   }
   maybeStartTour();
 }
@@ -1815,7 +1814,6 @@ function renderSpaceTabs(){
       else if(key!=='dm'){ state.level = key==='perso' ? (state.lastPersoLevel||'debutant') : key; }
       if(key==='groupe'){
         if(PROFILE.role==='teacher'){ GROUPS = await sbAllGroups(); if(!ACTIVE_GROUP_ID && GROUPS[0]) ACTIVE_GROUP_ID = GROUPS[0].id; }
-        CHAT = await sbChat(ACTIVE_GROUP_ID); subscribeChat();
       } else { unsubscribeChat(); }
       if(key==='dm'){
         ACTIVE_DM_STUDENT_ID = SESSION.user.id;
@@ -6128,7 +6126,7 @@ async function renderDashboard(){
   /* --- Groupes --- */
   const groupBox = el(`<div class="section-block" style="border:1.5px dashed var(--celadon-dark);border-radius:10px;padding:16px 18px;margin-bottom:26px;">
     <h3 style="margin-top:0;">Groupes</h3>
-    <div class="note" style="margin-bottom:12px;">Ex. "Dimanche midi" — un élève assigné à un groupe partage un chat (texte + notes vocales) avec les autres membres et toi.</div>
+    <div class="note" style="margin-bottom:12px;">Ex. "Dimanche midi" — les élèves assignés à ce groupe reçoivent ici les leçons du cours en groupe.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <input type="text" id="gr-name" placeholder="Nom du groupe" style="flex:1;min-width:160px;">
       <button class="btn celadon small" id="gr-create-btn">Créer le groupe</button>
