@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-01-6';
+  var APP_VERSION = '2026-12-07-1';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1381,10 +1381,22 @@ function lessonIsUpdated(l){
   const seen = LESSON_VIEWS[l.id];
   return !seen || new Date(seen) < new Date(l.notified_at);
 }
+// Leçon NOUVELLE : créée il y a moins de 3 semaines, que l'élève n'a pas encore ouverte ni commencée.
+function lessonIsNew(l){
+  if(!VIEWS_OK || !l || !l.created_at || !PROFILE || PROFILE.role!=='student') return false;
+  if(l.space==='topik') return false;
+  if(l.space==='groupe'){ if(!PROFILE.group_id) return false; }
+  else if(l.student_id){ if(l.student_id!==SESSION.user.id) return false; }
+  else if(PERSO_LEVELS.includes(l.space) && l.space!==PROFILE.level) return false;
+  if(LESSON_VIEWS[l.id] || PROGRESS[l.id]) return false;
+  const t = new Date(l.created_at).getTime();
+  return !isNaN(t) && (Date.now() - t) < 21*86400000;
+}
 function markLessonSeen(l){
-  if(!VIEWS_OK || !l || !PROFILE || PROFILE.role!=='student' || !l.notified_at) return;
-  if(!lessonIsUpdated(l)) return;
+  if(!VIEWS_OK || !l || !PROFILE || PROFILE.role!=='student') return;
+  if(!lessonIsUpdated(l) && !lessonIsNew(l)) return;
   LESSON_VIEWS[l.id] = new Date().toISOString();
+  try{ setTimeout(()=>document.querySelectorAll('.lesson-node.active .upd-pill').forEach(x=>x.remove()),0); }catch(e){}
   try{ sb.from('lesson_views').upsert({student_id:SESSION.user.id, lesson_id:l.id, seen_at:LESSON_VIEWS[l.id]}, {onConflict:'student_id,lesson_id'}).then(r=>{ if(r && r.error) VIEWS_OK=false; }); }catch(e){ VIEWS_OK=false; }
 }
 
@@ -1549,12 +1561,12 @@ async function renderUpdatedBanner(){
   const found = [];
   for(const lvl of Object.keys(LEVEL_LABELS)){
     if(lvl==='groupe' && !PROFILE.group_id) continue;
-    (await lessonsForLevel(lvl)).forEach(l=>{ if(lessonIsUpdated(l) && !(state.level===lvl && state.lessonId===l.id)) found.push({lvl,l}); });
+    (await lessonsForLevel(lvl)).forEach(l=>{ if(state.level===lvl && state.lessonId===l.id) return; if(lessonIsUpdated(l)) found.push({lvl,l}); else if(lessonIsNew(l)) found.push({lvl,l,isNew:true}); });
   }
   if(!found.length) return el('<div></div>');
   const box = el('<div class="note upd-banner" style="border-color:var(--gold);margin-bottom:16px;"></div>');
-  found.slice(0,3).forEach(({lvl,l})=>{
-    const row = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:3px 0;"><span>🆕 Ta professeure a modifié <b>${escapeHtml(l.title)}</b>${l.notify_note?' — '+escapeHtml(l.notify_note):''}</span></div>`);
+  found.slice(0,3).forEach(({lvl,l,isNew})=>{
+    const row = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:3px 0;"><span>${isNew ? '🆕 Nouvelle leçon : <b>'+escapeHtml(l.title)+'</b>' : '🆕 Ta professeure a modifié <b>'+escapeHtml(l.title)+'</b>'+(l.notify_note?' — '+escapeHtml(l.notify_note):'')}</span></div>`);
     const btn = el('<button class="btn celadon small">Voir</button>');
     btn.onclick = ()=>{
       state.space = PERSO_LEVELS.includes(lvl) ? 'perso' : lvl; state.level = lvl; if(state.space==='perso') state.lastPersoLevel = lvl;
@@ -1729,6 +1741,7 @@ const GUIDE_ITEMS = [
   ['Qu\'est-ce que la série 🔥 ?', 'C\'est le nombre de jours de suite où tu as fait au moins un exercice. Ce n\'est pas une obligation, juste un repère pour garder le rythme.'],
   ['À quoi servent le jeu de paires, « Mot entendu » et le Quiz global ?', 'Ce sont des façons variées de réviser : associer un mot coréen et son sens, reconnaître un mot entendu, ou mélanger le vocabulaire de toutes les leçons que tu as validées.'],
   ['Où retrouver la grammaire vue en cours ?', 'Dans l\'📒 Aide-mémoire grammaire : tes notes de cours, plus des fiches de référence (particules, politesse, nombres, etc.).'],
+  ['Ma professeure a ajouté une leçon', 'Une bannière 🆕 « Nouvelle leçon » s\'affiche en haut, avec une pastille « nouvelle » devant la leçon. Elle disparaît quand tu ouvres la leçon.'],
   ['Ma professeure a modifié une leçon', 'Une bannière 🆕 s\'affiche en haut, avec une pastille « modifiée » devant la leçon. Elle disparaît quand tu ouvres la leçon.'],
   ['À quoi sert l\'onglet TOPIK ?', 'À découvrir l\'examen officiel de coréen : fonctionnement, six leçons (niveaux 1 à 6) et des questions d\'entraînement. C\'est un aperçu, sans pression, même si tu débutes.'],
   ['Compréhension écrite et orale (TOPIK)', 'Dans l\'onglet TOPIK, choisis un niveau : si ta professeure a préparé des exercices, tu verras « Compréhension écrite » (un texte, puis des questions) et « Compréhension orale » (un audio à réécouter autant que tu veux). La correction t\'explique chaque réponse. Pour l\'oral, le script s\'ouvre une fois que tu as répondu. Ton meilleur résultat est gardé et ta professeure le voit.'],
@@ -1918,7 +1931,7 @@ async function renderSidebar(){
       <span style="display:flex;align-items:center;gap:10px;">
       ${done?'<span class="seal-badge">印</span>':unlocked?'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">'+(idx+1)+'</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">🔒</span>'}
       <span>${escapeHtml(l.title)}</span></span>
-      ${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':''}
+      ${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}
     </div>`);
     if(unlocked){
       node.onclick = ()=>{ state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.puzzleMode=false; state.globalQuizMode=false; state.lessonId=l.id; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0; state.translationDraft=''; state.translationValidated=false; render(); };
@@ -1941,7 +1954,7 @@ function renderPersonalSection(box, lvl, mine, withCommon){
   const lessonNode = (l)=>{
     const pr = PROGRESS[l.id]; const done = pr && pr.control && pr.control.passed;
     const active = !state.reviewMode && !state.globalQuizMode && !state.grammarMode && !state.listenMode && !state.puzzleMode && state.lessonId===l.id;
-    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">印</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':''}</div>`);
+    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">印</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}</div>`);
     n.style.cursor='pointer';
     n.onclick = ()=>{ state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.puzzleMode=false; state.globalQuizMode=false; state.lessonId=l.id; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0; state.translationDraft=''; state.translationValidated=false; state.menuOpen=false; render(); };
     return n;
