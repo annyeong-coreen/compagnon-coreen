@@ -120,7 +120,7 @@ try{ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change'
   .lesson-node::before{content:'';position:absolute;left:-19px;top:50%;transform:translateY(-50%);width:9px;height:9px;border-radius:50%;background:var(--line);border:2px solid var(--paper);}
   .lesson-node.done::before{background:var(--celadon);} .lesson-node.active::before{background:var(--seal);}
   .seal-badge{width:22px;height:22px;border-radius:50%;border:2px solid var(--seal);color:var(--seal);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;font-family:'Fraunces',serif;transform:rotate(-8deg);}
-  .lesson-node.done .seal-badge{background:var(--seal);color:#fff;}
+  .lesson-node.done .seal-badge{background:var(--seal);color:#fff;font-family:'Noto Sans KR',sans-serif;font-size:12px;}
   .empty-level{font-size:13px;color:var(--ink-soft);padding:10px 4px;line-height:1.5;}
   .main-card{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:26px 28px;min-height:400px;}
   .lesson-title h2{margin:0 0 14px;font-size:24px;} .eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--celadon-dark);font-weight:700;}
@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-07-1';
+  var APP_VERSION = '2026-12-07-2';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1929,7 +1929,7 @@ async function renderSidebar(){
     const active = !state.reviewMode && !state.globalQuizMode && !state.grammarMode && !state.listenMode && !state.puzzleMode && ((!state.lessonId && idx===0 && state.space!=='topik') || state.lessonId===l.id);
     const node = el(`<div class="lesson-node ${active?'active':''} ${unlocked?'':'locked'} ${done?'done':''}">
       <span style="display:flex;align-items:center;gap:10px;">
-      ${done?'<span class="seal-badge">印</span>':unlocked?'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">'+(idx+1)+'</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">🔒</span>'}
+      ${done?'<span class="seal-badge">합</span>':unlocked?'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">'+(idx+1)+'</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">🔒</span>'}
       <span>${escapeHtml(l.title)}</span></span>
       ${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}
     </div>`);
@@ -1954,7 +1954,7 @@ function renderPersonalSection(box, lvl, mine, withCommon){
   const lessonNode = (l)=>{
     const pr = PROGRESS[l.id]; const done = pr && pr.control && pr.control.passed;
     const active = !state.reviewMode && !state.globalQuizMode && !state.grammarMode && !state.listenMode && !state.puzzleMode && state.lessonId===l.id;
-    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">印</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}</div>`);
+    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">합</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}</div>`);
     n.style.cursor='pointer';
     n.onclick = ()=>{ state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.puzzleMode=false; state.globalQuizMode=false; state.lessonId=l.id; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0; state.translationDraft=''; state.translationValidated=false; state.menuOpen=false; render(); };
     return n;
