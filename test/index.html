@@ -120,7 +120,7 @@ try{ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change'
   .lesson-node::before{content:'';position:absolute;left:-19px;top:50%;transform:translateY(-50%);width:9px;height:9px;border-radius:50%;background:var(--line);border:2px solid var(--paper);}
   .lesson-node.done::before{background:var(--celadon);} .lesson-node.active::before{background:var(--seal);}
   .seal-badge{width:22px;height:22px;border-radius:50%;border:2px solid var(--seal);color:var(--seal);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;font-family:'Fraunces',serif;transform:rotate(-8deg);}
-  .lesson-node.done .seal-badge{background:var(--seal);color:#fff;}
+  .lesson-node.done .seal-badge{background:var(--seal);color:#fff;font-family:'Noto Sans KR',sans-serif;font-size:12px;}
   .empty-level{font-size:13px;color:var(--ink-soft);padding:10px 4px;line-height:1.5;}
   .main-card{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:26px 28px;min-height:400px;}
   .lesson-title h2{margin:0 0 14px;font-size:24px;} .eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--celadon-dark);font-weight:700;}
@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-01-6';
+  var APP_VERSION = '2026-12-10-1';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1381,10 +1381,22 @@ function lessonIsUpdated(l){
   const seen = LESSON_VIEWS[l.id];
   return !seen || new Date(seen) < new Date(l.notified_at);
 }
+// Leçon NOUVELLE : créée il y a moins de 3 semaines, que l'élève n'a pas encore ouverte ni commencée.
+function lessonIsNew(l){
+  if(!VIEWS_OK || !l || !l.created_at || !PROFILE || PROFILE.role!=='student') return false;
+  if(l.space==='topik') return false;
+  if(l.space==='groupe'){ if(!PROFILE.group_id) return false; }
+  else if(l.student_id){ if(l.student_id!==SESSION.user.id) return false; }
+  else if(PERSO_LEVELS.includes(l.space) && l.space!==PROFILE.level) return false;
+  if(LESSON_VIEWS[l.id] || PROGRESS[l.id]) return false;
+  const t = new Date(l.created_at).getTime();
+  return !isNaN(t) && (Date.now() - t) < 21*86400000;
+}
 function markLessonSeen(l){
-  if(!VIEWS_OK || !l || !PROFILE || PROFILE.role!=='student' || !l.notified_at) return;
-  if(!lessonIsUpdated(l)) return;
+  if(!VIEWS_OK || !l || !PROFILE || PROFILE.role!=='student') return;
+  if(!lessonIsUpdated(l) && !lessonIsNew(l)) return;
   LESSON_VIEWS[l.id] = new Date().toISOString();
+  try{ setTimeout(()=>document.querySelectorAll('.lesson-node.active .upd-pill').forEach(x=>x.remove()),0); }catch(e){}
   try{ sb.from('lesson_views').upsert({student_id:SESSION.user.id, lesson_id:l.id, seen_at:LESSON_VIEWS[l.id]}, {onConflict:'student_id,lesson_id'}).then(r=>{ if(r && r.error) VIEWS_OK=false; }); }catch(e){ VIEWS_OK=false; }
 }
 
@@ -1549,12 +1561,12 @@ async function renderUpdatedBanner(){
   const found = [];
   for(const lvl of Object.keys(LEVEL_LABELS)){
     if(lvl==='groupe' && !PROFILE.group_id) continue;
-    (await lessonsForLevel(lvl)).forEach(l=>{ if(lessonIsUpdated(l) && !(state.level===lvl && state.lessonId===l.id)) found.push({lvl,l}); });
+    (await lessonsForLevel(lvl)).forEach(l=>{ if(state.level===lvl && state.lessonId===l.id) return; if(lessonIsUpdated(l)) found.push({lvl,l}); else if(lessonIsNew(l)) found.push({lvl,l,isNew:true}); });
   }
   if(!found.length) return el('<div></div>');
   const box = el('<div class="note upd-banner" style="border-color:var(--gold);margin-bottom:16px;"></div>');
-  found.slice(0,3).forEach(({lvl,l})=>{
-    const row = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:3px 0;"><span>🆕 Ta professeure a modifié <b>${escapeHtml(l.title)}</b>${l.notify_note?' — '+escapeHtml(l.notify_note):''}</span></div>`);
+  found.slice(0,3).forEach(({lvl,l,isNew})=>{
+    const row = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:3px 0;"><span>${isNew ? '🆕 Nouvelle leçon : <b>'+escapeHtml(l.title)+'</b>' : '🆕 Ta professeure a modifié <b>'+escapeHtml(l.title)+'</b>'+(l.notify_note?' — '+escapeHtml(l.notify_note):'')}</span></div>`);
     const btn = el('<button class="btn celadon small">Voir</button>');
     btn.onclick = ()=>{
       state.space = PERSO_LEVELS.includes(lvl) ? 'perso' : lvl; state.level = lvl; if(state.space==='perso') state.lastPersoLevel = lvl;
@@ -1729,6 +1741,7 @@ const GUIDE_ITEMS = [
   ['Qu\'est-ce que la série 🔥 ?', 'C\'est le nombre de jours de suite où tu as fait au moins un exercice. Ce n\'est pas une obligation, juste un repère pour garder le rythme.'],
   ['À quoi servent le jeu de paires, « Mot entendu » et le Quiz global ?', 'Ce sont des façons variées de réviser : associer un mot coréen et son sens, reconnaître un mot entendu, ou mélanger le vocabulaire de toutes les leçons que tu as validées.'],
   ['Où retrouver la grammaire vue en cours ?', 'Dans l\'📒 Aide-mémoire grammaire : tes notes de cours, plus des fiches de référence (particules, politesse, nombres, etc.).'],
+  ['Ma professeure a ajouté une leçon', 'Une bannière 🆕 « Nouvelle leçon » s\'affiche en haut, avec une pastille « nouvelle » devant la leçon. Elle disparaît quand tu ouvres la leçon.'],
   ['Ma professeure a modifié une leçon', 'Une bannière 🆕 s\'affiche en haut, avec une pastille « modifiée » devant la leçon. Elle disparaît quand tu ouvres la leçon.'],
   ['À quoi sert l\'onglet TOPIK ?', 'À découvrir l\'examen officiel de coréen : fonctionnement, six leçons (niveaux 1 à 6) et des questions d\'entraînement. C\'est un aperçu, sans pression, même si tu débutes.'],
   ['Compréhension écrite et orale (TOPIK)', 'Dans l\'onglet TOPIK, choisis un niveau : si ta professeure a préparé des exercices, tu verras « Compréhension écrite » (un texte, puis des questions) et « Compréhension orale » (un audio à réécouter autant que tu veux). La correction t\'explique chaque réponse. Pour l\'oral, le script s\'ouvre une fois que tu as répondu. Ton meilleur résultat est gardé et ta professeure le voit.'],
@@ -1916,9 +1929,9 @@ async function renderSidebar(){
     const active = !state.reviewMode && !state.globalQuizMode && !state.grammarMode && !state.listenMode && !state.puzzleMode && ((!state.lessonId && idx===0 && state.space!=='topik') || state.lessonId===l.id);
     const node = el(`<div class="lesson-node ${active?'active':''} ${unlocked?'':'locked'} ${done?'done':''}">
       <span style="display:flex;align-items:center;gap:10px;">
-      ${done?'<span class="seal-badge">印</span>':unlocked?'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">'+(idx+1)+'</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">🔒</span>'}
+      ${done?'<span class="seal-badge">합</span>':unlocked?'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">'+(idx+1)+'</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">🔒</span>'}
       <span>${escapeHtml(l.title)}</span></span>
-      ${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':''}
+      ${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}
     </div>`);
     if(unlocked){
       node.onclick = ()=>{ state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.puzzleMode=false; state.globalQuizMode=false; state.lessonId=l.id; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0; state.translationDraft=''; state.translationValidated=false; render(); };
@@ -1941,7 +1954,7 @@ function renderPersonalSection(box, lvl, mine, withCommon){
   const lessonNode = (l)=>{
     const pr = PROGRESS[l.id]; const done = pr && pr.control && pr.control.passed;
     const active = !state.reviewMode && !state.globalQuizMode && !state.grammarMode && !state.listenMode && !state.puzzleMode && state.lessonId===l.id;
-    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">印</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':''}</div>`);
+    const n = el(`<div class="lesson-node personal-lesson ${active?'active':''} ${done?'done':''}"><span style="display:flex;align-items:center;gap:10px;">${done?'<span class="seal-badge">합</span>':'<span class="seal-badge" style="border-color:var(--line);color:var(--ink-soft);">·</span>'}<span>${escapeHtml(l.title)}</span></span>${lessonIsUpdated(l)?'<span class="upd-pill">🆕 modifiée</span>':(lessonIsNew(l)?'<span class="upd-pill">🆕 nouvelle</span>':'')}</div>`);
     n.style.cursor='pointer';
     n.onclick = ()=>{ state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.puzzleMode=false; state.globalQuizMode=false; state.lessonId=l.id; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0; state.translationDraft=''; state.translationValidated=false; state.menuOpen=false; render(); };
     return n;
@@ -2120,6 +2133,13 @@ function expandStudyItem(v){
     fr = '';
     if(alt && hasKo(alt)) out.push({ kind:'phrase', kr:alt, fr:'', rom:'' });
   }
+  // « montrer 보여주다, 보여드리다 » (+ « (honorifique) ») : le sens est écrit avant la liste des mots coréens
+  { const mm = kr.match(new RegExp('^(' + LAT + '{3,}?)\\s+(' + KO + '[\\uAC00-\\uD7A3 ]*(?:\\s*,\\s*' + KO + '[\\uAC00-\\uD7A3 ]*)*)$'));
+    if(mm && !/[().?!]/.test(kr)){
+      const lead = mm[1].trim(), words = mm[2].split(',').map(x=>x.trim()).filter(Boolean);
+      words.forEach((w,i)=> out.push({ kind:'word', kr:w, fr: (i===words.length-1 && fr) ? lead+' '+fr : lead, rom:'' }));
+      return out;
+    } }
   // « 킹크랩, 게 crab, 새우 » + « crevette » : une liste de mots avec leurs sens
   if(kr.indexOf(',')>-1 && /[A-Za-zÀ-ÿ]{3,}/.test(kr) && hasKo(kr) && !/[().?!]/.test(kr)){
     const parts = kr.split(',').map(x=>x.trim()).filter(Boolean);
@@ -2184,6 +2204,15 @@ function lessonStudyGroups(lesson){
   // un mot sans sens donné par la professeure mais déjà présent avec un sens : on garde celui qui a un sens
   out.word = out.word.filter(w=> w.fr || !out.word.some(o=> o!==w && o.kr===w.kr && o.fr));
   return out;
+}
+// Ce que l'élève a à mémoriser (onglet À mémoriser) : mots + phrases, avec un vrai sens en français
+function studyPool(lesson){
+  const g = lessonStudyGroups(lesson);
+  const hasSense = x=> String(x.fr||'').replace(/\([^)]*\)|\[[^\]]*\]/g,'').trim().length>0;
+  const out = [];
+  (lesson.vowels||[]).forEach(v=>{ if(v && v.kr && (v.fr||v.rom)) out.push({kr:v.kr, fr:v.fr||'', rom:v.rom||''}); });
+  g.word.concat(g.phrase).forEach(x=>{ if(x.kr && hasSense(x)) out.push({kr:x.kr, fr:x.fr, rom:x.rom||''}); });
+  const seen = new Set(); return out.filter(x=>{ if(seen.has(x.kr)) return false; seen.add(x.kr); return true; });
 }
 function renderMemorize(lesson){
   const wrap = el('<div></div>');
@@ -2448,10 +2477,10 @@ function editDistance(a,b){
 function frDisplay(s){ return (s||'').replace(/\s*\[[^\]]*\]/g,'').replace(/\s+([.,!?])/g,'$1').trim(); }
 function renderExercices(lesson){
   const wrap = el('<div></div>');
-  const allItems = (lesson.vowels||[]).concat(lesson.vocab||[]);
-  // la saisie exacte n'a de sens que pour des mots/expressions courts : les
-  // phrases entières se travaillent dans le Quiz et le Contrôle
-  const items = allItems.filter(it=> it.rom || (it.fr||'').split(/\s+/).filter(Boolean).length <= 6);
+  const BEGX = isBeginnerLesson(lesson);
+  const allItems = BEGX ? (lesson.vowels||[]).concat(lesson.vocab||[]) : studyPool(lesson);
+  // débutants : mots courts seulement ; les autres : tout ce qui est dans « À mémoriser » (mots + phrases)
+  const items = BEGX ? allItems.filter(it=> it.rom || (it.fr||'').split(/\s+/).filter(Boolean).length <= 6) : allItems;
   if(items.length===0){
     wrap.appendChild(el(allItems.length
       ? '<div class="empty-state">Cette leçon ne contient que des phrases longues — travaille-les dans le <b>Quiz</b> et le <b>Contrôle</b>.</div>'
@@ -2460,29 +2489,41 @@ function renderExercices(lesson){
   }
   const shortKrEx = x=>{ const k=(x.kr||'').replace(/[.?!,~…]/g,'').trim(); return k.length<=10 && k.split(/\s+/).length<=3; };
   // Débutants / faux-débutants : chaque mot revient 2 ou 3 fois dans le tour (3 fois si la leçon est courte), jamais deux fois de suite
-  const REPS = isBeginnerLesson(lesson) ? (items.length<=6 ? 3 : 2) : 1;
-  if(!lesson._exOrder || lesson._exOrder.length!==items.length*REPS){
-    const passes = [];
-    for(let r=0;r<REPS;r++){
-      let ord = smartOrder(items.map((_,i)=>i), i=>items[i].kr);
-      if(passes.length && ord.length>1 && ord[0]===passes[passes.length-1]){ ord = ord.slice(1).concat(ord[0]); }
-      passes.push(...ord);
+  const REPS = BEGX ? (items.length<=6 ? 3 : 2) : 1;
+  if(!lesson._exCards || lesson._exCardsN!==items.length){
+    let cards = [];
+    if(BEGX){
+      for(let r=0;r<REPS;r++){
+        let ord = smartOrder(items.map((_,i)=>i), i=>items[i].kr);
+        if(cards.length && ord.length>1 && ord[0]===cards[cards.length-1].i){ ord = ord.slice(1).concat(ord[0]); }
+        ord.forEach(i=>cards.push({i, d:'kf'}));
+      }
+    } else {
+      // chaque élément sort dans les deux sens (coréen → français, français → coréen), dans un ordre mélangé
+      items.forEach((it,i)=>{ cards.push({i, d:'kf'}); if(it.fr && !it.rom) cards.push({i, d:'fk'}); });
+      { const left = cards.slice(), mixed = [];           // tirage au hasard, jamais deux fois le même élément de suite
+        while(left.length){
+          const last = mixed.length ? mixed[mixed.length-1].i : -1;
+          const okIdx = left.map((c,k)=>k).filter(k=>left[k].i!==last);
+          const k = (okIdx.length ? okIdx : left.map((c,k)=>k))[Math.floor(Math.random()*(okIdx.length||left.length))];
+          mixed.push(left.splice(k,1)[0]);
+        }
+        cards = mixed; }
     }
-    lesson._exOrder = passes;
-    // une carte sur deux est à écrire en coréen (français → coréen), sauf lettres et phrases longues
-    lesson._exDirs = items.map((it)=> (!isBeginnerLesson(lesson) && it.fr && !it.rom && shortKrEx(it) && Math.random()<0.5) ? 'fk' : 'kf');
+    lesson._exCards = cards; lesson._exCardsN = items.length;
   }
-  const total = lesson._exOrder.length;
+  const total = lesson._exCards.length;
   if(state.exerciseIndex >= total){
     const done = el(`<div class="result-box"><div class="score mono">${state.exerciseCorrectCount||0}/${total}</div><div style="margin:8px 0 16px;">Entraînement terminé — refais un tour, ou passe au Quiz.</div></div>`);
     const restart = el('<button class="btn celadon">Recommencer</button>');
-    restart.onclick = ()=>{ state.exerciseIndex=0; state.exerciseCorrectCount=0; lesson._exOrder = null; render(); };
+    restart.onclick = ()=>{ state.exerciseIndex=0; state.exerciseCorrectCount=0; lesson._exCards = null; render(); };
     done.appendChild(restart); wrap.appendChild(done); return wrap;
   }
-  const item = items[lesson._exOrder[state.exerciseIndex]];
+  const card = lesson._exCards[state.exerciseIndex];
+  const item = items[card.i];
   const askRom = !!item.rom;
-  const fk = (lesson._exDirs||[])[lesson._exOrder[state.exerciseIndex]]==='fk';
-  wrap.appendChild(el('<div class="note" style="margin-bottom:16px;">' + (fk ? 'Écris ce mot en coréen de mémoire (clavier 한), sans pression.' : askRom ? 'Tape la romanisation de mémoire, sans pression.' : 'Tape la traduction française de mémoire, sans pression.') + '</div>'));
+  const fk = card.d==='fk';
+  wrap.appendChild(el('<div class="note" style="margin-bottom:16px;">' + (fk ? 'Écris-le en coréen de mémoire (clavier 한), sans pression.' : askRom ? 'Tape la romanisation de mémoire, sans pression.' : 'Tape la traduction française de mémoire, sans pression.') + '</div>'));
   wrap.appendChild(el(`<div class="mono" style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Carte ${state.exerciseIndex+1} / ${total}</div>`));
   wrap.appendChild(el(fk
     ? `<div class="item-card" style="max-width:260px;padding:26px 16px;margin-bottom:16px;"><span style="font-size:24px;font-weight:600;">${escapeHtml(frDisplay(item.fr))}</span></div>`
@@ -4579,27 +4620,30 @@ function buildControlQs(lesson, N){
     {t:'mcq', d:'kf', ok:x=>!!(x.fr||x.rom)},
     {t:'mcq', d:'fk', ok:x=>!!x.fr},
     {t:'wr',  d:'kf', ok:x=>!!x.fr},
-    {t:'wr',  d:'fk', ok:x=>!!x.fr && shortKr(x)}   // phrases longues : pas d'écriture français → coréen
+    {t:'wr',  d:'fk', ok:x=>!!x.fr}   // mots et phrases courtes d'abord ; phrases longues seulement s'il en faut pour compléter
   ];
   const shuffle = a=>[...a].sort(()=>Math.random()-0.5);
-  const used = FORMATS.map(()=>new Set());
-  const order = FORMATS.map(f=>shuffle(items.filter(f.ok)));
-  const picks = []; let progress = true;
-  while(picks.length<N && progress){
-    progress = false;
-    for(let fi=0; fi<FORMATS.length && picks.length<N; fi++){
-      if(BEG && order[fi].length && order[fi].every(x=>used[fi].has(x))) used[fi].clear();
-      const cand = BEG ? order[fi].find(x=>!used[fi].has(x)) : (order[fi].find(x=>!used.some(u=>u.has(x))) || order[fi].find(x=>!used[fi].has(x)));
-      if(cand){ used[fi].add(cand); picks.push({fi, item:cand}); progress = true; }
-    }
-  }
+  // Chaque type de question a le même nombre de questions (5 au plus), proportionnel à la taille de la leçon ; 20 questions au plus.
+  // Élèves non débutants : on pioche dans « À mémoriser » (mots + phrases).
+  let pool = items;
+  if(!BEG){ const sp = studyPool(lesson).filter(x=>x.fr||x.rom); if(sp.length) pool = sp; }
+  const P = pool.filter(x=>x.fr||x.rom).length;
+  const K = BEG ? 6 : (P<2 ? 1 : Math.min(5, Math.max(2, Math.floor(P/2))));
+  const usedAny = new Set(); const picks = [];
+  FORMATS.forEach((f,fi)=>{
+    let elig = shuffle(pool.filter(f.ok));
+    if(!elig.length) return;
+    if(!BEG && f.t==='wr' && f.d==='fk') elig = elig.map((x,i)=>[shortKr(x)?0:1,i,x]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);   // écriture en coréen : mots et phrases courtes d'abord
+    else elig = elig.filter(x=>!usedAny.has(x)).concat(elig.filter(x=>usedAny.has(x)));
+    for(let n=0;n<K;n++){ const cand = elig[n % elig.length]; if(!BEG && n>=elig.length) break; usedAny.add(cand); picks.push({fi, item:cand}); }
+  });
   // regroupées par catégorie (ordre des FORMATS), mélangées à l'intérieur de chaque catégorie
   return shuffle(picks).sort((a,b)=>a.fi-b.fi).map((pk,i)=>{
     const f = FORMATS[pk.fi], it = pk.item, id = 'q'+lesson.id+'_'+i;
     const frOf = x=>x.fr||x.rom;
     if(f.t==='mcq'){
       const answer = f.d==='kf' ? frOf(it) : it.kr;
-      const distract = pickDistractors(items, it, f.d, 3, BEG);
+      const distract = pickDistractors(pool, it, f.d, 3, BEG);
       return {id, type:'mcq', dir:f.d, item:it, answer, options:shuffle(distract.concat([answer])),
               prompt: f.d==='kf' ? 'Que signifie '+it.kr+' ?' : 'Comment dit-on « '+frOf(it)+' » en coréen ?'};
     }
