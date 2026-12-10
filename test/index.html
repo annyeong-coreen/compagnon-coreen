@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-10-1';
+  var APP_VERSION = '2026-12-10-2';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1155,6 +1155,7 @@ async function renderOnce(){
     app.appendChild(grid);
   }
   maybeStartTour();
+  maybeShowNews();
 }
 
 function renderLogin(){
@@ -1215,6 +1216,11 @@ function renderHeader(){
     const disp = el(`<button style="${itemStyle}border-top:1px solid var(--line);">🎨 Affichage (texte, mode sombre)</button>`);
     disp.onclick = ()=>{ state.headerMenuOpen=false; openDisplayModal(); render(); };
     menu.appendChild(disp);
+    if(PROFILE.role==='student' && NEWS.length){
+      const nw = el(`<button style="${itemStyle}border-top:1px solid var(--line);">🆕 Nouveautés</button>`);
+      nw.onclick = ()=>{ state.headerMenuOpen=false; openNewsModal(true); render(); };
+      menu.appendChild(nw);
+    }
     if(!isStandaloneApp()){
       const inst = el(`<button style="${itemStyle}border-top:1px solid var(--line);">📲 Installer sur mon téléphone</button>`);
       inst.onclick = ()=>{ state.headerMenuOpen=false; openInstallHelp(); render(); };
@@ -1705,6 +1711,46 @@ const TOUR_STEPS = [
   {t:'Réviser sans effort', b:'<p>Dans <b>Mon parcours</b> (à gauche, ou dans le menu ☰ sur téléphone) :</p><p>🔁 <b>Mots à revoir</b> te ramène les mots au bon moment (révision espacée) · 🃏 <b>Jeu de paires</b> · 🎧 <b>Mot entendu</b> · 📒 <b>Aide-mémoire grammaire</b> · 🌐 <b>Quiz global</b>.</p><p>Quelques minutes par jour valent mieux qu\'une longue séance.</p>'},
   {t:'Parler à ta professeure', b:'<p>💬 <b>Messagerie</b> : écris-lui directement.<br>💡 <b>Idée</b> et ⚠️ <b>Problème</b> : signale ce qui peut être amélioré ou ce qui ne marche pas. Précise la page concernée.</p><p>🎓 <b>TOPIK</b> : un aperçu de l\'examen officiel de coréen, ouvert à tous, même débutants.</p>'}
 ];
+// ---------- Notes de mises à jour (affichées une fois à l'ouverture après une mise à jour) ----------
+// Une note par mise à jour qui change quelque chose pour les élèves : courte (4 lignes max), en langage simple. La plus récente en premier.
+const NEWS = [
+  { id:'2026-12-10', date:'2026-12-10', title:'Nouveautés du 10 décembre', items:[
+    ['📚','Nouvelle leçon','Un bandeau te prévient quand ta professeure en ajoute une.'],
+    ['✍️','Exercices','Chaque mot et chaque phrase revient dans les deux sens (coréen → français, puis l\'inverse).'],
+    ['📝','Contrôle','Chaque type de question a le même nombre de questions, selon la taille de la leçon.'],
+    ['🎄','Décor de Noël','Pour le couper : Options > Affichage.']
+  ]}
+];
+function newsKey(){ return 'news_seen_'+(SESSION && SESSION.user ? SESSION.user.id : ''); }
+let NEWS_DONE = false;
+function maybeShowNews(){
+  if(NEWS_DONE || !PROFILE || PROFILE.role!=='student' || !NEWS.length) return;
+  if(CONTROL_GUARD && CONTROL_GUARD.phase==='active') return;     // jamais pendant un contrôle : à la prochaine ouverture
+  if(document.querySelector('.modal-bg')) return;                  // une autre fenêtre est ouverte (visite de bienvenue, etc.)
+  NEWS_DONE = true;
+  let last = null; try{ last = localStorage.getItem(newsKey()); }catch(e){}
+  if(last===NEWS[0].id) return;
+  // un compte créé après la note n'a pas besoin de la lire : on la marque comme lue
+  const created = SESSION && SESSION.user && SESSION.user.created_at ? new Date(SESSION.user.created_at).getTime() : 0;
+  if(last===null && created && created > new Date(NEWS[0].date+'T23:59:59').getTime()){ try{ localStorage.setItem(newsKey(), NEWS[0].id); }catch(e){} return; }
+  openNewsModal(false);
+}
+function openNewsModal(history){
+  try{ localStorage.setItem(newsKey(), NEWS[0].id); }catch(e){}
+  const list = history ? NEWS.slice(0,5) : NEWS.slice(0,1);
+  const bg = el('<div class="modal-bg"></div>');
+  const modal = el('<div class="modal" style="max-width:440px;"></div>');
+  list.forEach((n,k)=>{
+    const blk = el('<div></div>');
+    blk.appendChild(el(`<h3 style="margin:${k?'18px':'0'} 0 10px;">🆕 ${escapeHtml(n.title)}</h3>`));
+    n.items.forEach(([ic,t,d])=> blk.appendChild(el(`<div style="display:flex;gap:10px;margin:8px 0;font-size:14px;line-height:1.45;"><span style="font-size:18px;flex:none;">${ic}</span><span><b>${escapeHtml(t)}</b> — ${escapeHtml(d)}</span></div>`)));
+    modal.appendChild(blk);
+  });
+  const act = el('<div class="modal-actions" style="margin-top:16px;"></div>');
+  const ok = el(`<button class="btn celadon">${history?'Fermer':'Compris'}</button>`); ok.onclick = ()=> bg.remove();
+  act.appendChild(ok); modal.appendChild(act);
+  bg.appendChild(modal); bg.onclick = e=>{ if(e.target===bg) bg.remove(); }; document.body.appendChild(bg);
+}
 function tourKey(){ return 'tour_seen_'+(SESSION && SESSION.user ? SESSION.user.id : ''); }
 let TOUR_ASKED = false;
 function maybeStartTour(){
