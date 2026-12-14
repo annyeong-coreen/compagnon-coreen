@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-10-2';
+  var APP_VERSION = '2026-12-14-2';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1216,7 +1216,7 @@ function renderHeader(){
     const disp = el(`<button style="${itemStyle}border-top:1px solid var(--line);">🎨 Affichage (texte, mode sombre)</button>`);
     disp.onclick = ()=>{ state.headerMenuOpen=false; openDisplayModal(); render(); };
     menu.appendChild(disp);
-    if(PROFILE.role==='student' && NEWS.length){
+    if(newsFor().length){
       const nw = el(`<button style="${itemStyle}border-top:1px solid var(--line);">🆕 Nouveautés</button>`);
       nw.onclick = ()=>{ state.headerMenuOpen=false; openNewsModal(true); render(); };
       menu.appendChild(nw);
@@ -1713,31 +1713,37 @@ const TOUR_STEPS = [
 ];
 // ---------- Notes de mises à jour (affichées une fois à l'ouverture après une mise à jour) ----------
 // Une note par mise à jour qui change quelque chose pour les élèves : courte (4 lignes max), en langage simple. La plus récente en premier.
+// for:'student' (élèves) ou for:'teacher' (professeure uniquement)
 const NEWS = [
-  { id:'2026-12-10', date:'2026-12-10', title:'Nouveautés du 10 décembre', items:[
+  { id:'2026-12-14', date:'2026-12-14', for:'teacher', title:'Nouveauté pour la professeure', items:[
+    ['📁','Déplacer une leçon','Dans « Gérer les leçons », le bouton « Déplacer » range une leçon d\'un élève dans un de ses dossiers (ou la sort du dossier).']
+  ]},
+  { id:'2026-12-10', date:'2026-12-10', for:'student', title:'Nouveautés du 10 décembre', items:[
     ['📚','Nouvelle leçon','Un bandeau te prévient quand ta professeure en ajoute une.'],
     ['✍️','Exercices','Chaque mot et chaque phrase revient dans les deux sens (coréen → français, puis l\'inverse).'],
     ['📝','Contrôle','Chaque type de question a le même nombre de questions, selon la taille de la leçon.'],
     ['🎄','Décor de Noël','Pour le couper : Options > Affichage.']
   ]}
 ];
+function newsFor(){ const r = PROFILE && PROFILE.role==='teacher' ? 'teacher' : 'student'; return NEWS.filter(n=>!n.for || n.for===r); }
 function newsKey(){ return 'news_seen_'+(SESSION && SESSION.user ? SESSION.user.id : ''); }
 let NEWS_DONE = false;
 function maybeShowNews(){
-  if(NEWS_DONE || !PROFILE || PROFILE.role!=='student' || !NEWS.length) return;
+  if(NEWS_DONE || !PROFILE || !newsFor().length) return;
   if(CONTROL_GUARD && CONTROL_GUARD.phase==='active') return;     // jamais pendant un contrôle : à la prochaine ouverture
   if(document.querySelector('.modal-bg')) return;                  // une autre fenêtre est ouverte (visite de bienvenue, etc.)
   NEWS_DONE = true;
   let last = null; try{ last = localStorage.getItem(newsKey()); }catch(e){}
-  if(last===NEWS[0].id) return;
+  if(last===newsFor()[0].id) return;
   // un compte créé après la note n'a pas besoin de la lire : on la marque comme lue
   const created = SESSION && SESSION.user && SESSION.user.created_at ? new Date(SESSION.user.created_at).getTime() : 0;
-  if(last===null && created && created > new Date(NEWS[0].date+'T23:59:59').getTime()){ try{ localStorage.setItem(newsKey(), NEWS[0].id); }catch(e){} return; }
+  if(last===null && created && created > new Date(newsFor()[0].date+'T23:59:59').getTime()){ try{ localStorage.setItem(newsKey(), newsFor()[0].id); }catch(e){} return; }
   openNewsModal(false);
 }
 function openNewsModal(history){
-  try{ localStorage.setItem(newsKey(), NEWS[0].id); }catch(e){}
-  const list = history ? NEWS.slice(0,5) : NEWS.slice(0,1);
+  const all = newsFor();
+  try{ localStorage.setItem(newsKey(), all[0].id); }catch(e){}
+  const list = history ? all.slice(0,5) : all.slice(0,1);
   const bg = el('<div class="modal-bg"></div>');
   const modal = el('<div class="modal" style="max-width:440px;"></div>');
   list.forEach((n,k)=>{
@@ -5822,6 +5828,8 @@ async function renderManage(){
     audioBtn.onclick = ()=> openLessonAudioModal(l);
     const dupBtn = el('<button class="btn ghost small" style="margin-left:6px;">📋 Dupliquer</button>');
     dupBtn.onclick = ()=> openDuplicateLessonModal(l);
+    const moveBtn = el('<button class="btn ghost small" style="margin-left:6px;">📁 Déplacer</button>');
+    moveBtn.onclick = ()=> openMoveLessonModal(l);
     const printBtn = el('<button class="btn ghost small" style="margin-left:6px;">🖨️ Imprimer / PDF</button>');
     printBtn.onclick = ()=> openPrintableLesson(l);
     const deleteBtn = el('<button class="btn ghost small" style="margin-left:6px;color:var(--danger);">🗑️ Supprimer</button>');
@@ -5835,6 +5843,7 @@ async function renderManage(){
     if(!l.student_id) row.lastElementChild.appendChild(assignBtn);
     row.lastElementChild.appendChild(audioBtn);
     row.lastElementChild.appendChild(dupBtn);
+    if(l.student_id && FOLDERS_OK && (LESSON_FOLDERS||[]).some(f=>f.student_id===l.student_id && f.space===l.space)) row.lastElementChild.appendChild(moveBtn);
     row.lastElementChild.appendChild(printBtn);
     row.lastElementChild.appendChild(deleteBtn);
     existing.appendChild(row);
@@ -5916,6 +5925,33 @@ function openDuplicateLessonModal(lesson){
     const { error } = await sbAddLesson(row);
     if(error){ status.style.color='var(--danger)'; status.textContent = 'Erreur : '+error.message; go.disabled=false; return; }
     delete LESSONS_CACHE[target]; bg.remove(); render();
+  };
+  modal.appendChild(go); modal.appendChild(cancel); modal.appendChild(status);
+  bg.appendChild(modal); bg.onclick = (e)=>{ if(e.target===bg) bg.remove(); };
+  document.body.appendChild(bg);
+}
+
+// Déplacer une leçon d'élève dans un de ses dossiers (ou la sortir d'un dossier)
+function openMoveLessonModal(lesson){
+  const folders = (LESSON_FOLDERS||[]).filter(f=>f.student_id===lesson.student_id && f.space===lesson.space);
+  const bg = el('<div class="modal-bg"></div>');
+  const modal = el(`<div class="modal"><h3>Déplacer « ${escapeHtml(lesson.title)} »</h3><div class="note" style="margin-bottom:12px;font-size:12.5px;">Choisis le dossier de cet élève dans lequel ranger la leçon.</div></div>`);
+  const sel = el('<select style="font-size:14px;padding:6px 10px;max-width:100%;"></select>');
+  const optRoot = el('<option value="">Hors dossier (à la racine)</option>'); if(!lesson.folder_id) optRoot.selected = true; sel.appendChild(optRoot);
+  const draw = (parentId, depth)=> folderChildren(lesson.space, lesson.student_id, parentId).forEach(f=>{
+    const o = el(`<option value="${f.id}">${'\u00A0\u00A0'.repeat(depth)}📁 ${escapeHtml(f.name)}</option>`); if(f.id===lesson.folder_id) o.selected = true; sel.appendChild(o); draw(f.id, depth+1);
+  });
+  draw(null, 0);
+  modal.appendChild(sel);
+  const status = el('<div style="margin-top:10px;font-size:12.5px;"></div>');
+  const go = el('<button class="btn celadon" style="margin-top:14px;">Déplacer</button>');
+  const cancel = el('<button class="btn ghost" style="margin:14px 0 0 8px;">Annuler</button>');
+  cancel.onclick = ()=> bg.remove();
+  go.onclick = async ()=>{
+    go.disabled = true;
+    const { error } = await sb.from('lessons').update({ folder_id: sel.value || null }).eq('id', lesson.id);
+    if(error){ status.style.color='var(--danger)'; status.textContent = 'Erreur : '+error.message; go.disabled=false; return; }
+    delete LESSONS_CACHE[lesson.space]; bg.remove(); render();
   };
   modal.appendChild(go); modal.appendChild(cancel); modal.appendChild(status);
   bg.appendChild(modal); bg.onclick = (e)=>{ if(e.target===bg) bg.remove(); };
