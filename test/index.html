@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-4';
+  var APP_VERSION = '2026-12-14-5';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1559,11 +1559,12 @@ function reviewPanel(){
         const r = el(`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);"><div style="flex:1;min-width:220px;font-size:14px;">${escapeHtml(x.p)}<br><span style="font-size:13px;">Élève : <span class="kr">${escapeHtml(x.g||'—')}</span> · Attendu : <span class="kr">${escapeHtml(x.a)}</span></span></div></div>`);
         const nt = notes[i] || (notes[i] = { fx: x.fx||'', ex: x.ex||'' });
         const nbox = el('<div style="flex-basis:100%;display:flex;flex-direction:column;gap:5px;margin-top:2px;"></div>');
-        const fxIn = el('<input type="text" lang="ko" data-ko="1" spellcheck="false" maxlength="300" placeholder="✅ Bonne réponse / réponse corrigée (facultatif)" style="width:100%;font-size:14px;">');
+        const fxIn = el('<input type="text" lang="ko" data-ko="1" spellcheck="false" maxlength="300" placeholder="✅ Bonne réponse / réponse corrigée (facultatif)" style="flex:1;min-width:0;font-size:14px;">');
+        const fxRow = el('<div style="display:flex;align-items:center;"></div>'); fxRow.appendChild(fxIn);
         const exIn = el('<textarea maxlength="600" placeholder="💬 Explication pour l\'élève : pourquoi c\'est faux, ou pourquoi c\'est une petite erreur (facultatif)" style="width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:inherit;"></textarea>');
         fxIn.value = nt.fx; exIn.value = nt.ex;
         fxIn.oninput = ()=>{ nt.fx = fxIn.value; }; exIn.oninput = ()=>{ nt.ex = exIn.value; };
-        nbox.appendChild(fxIn); nbox.appendChild(exIn);
+        nbox.appendChild(fxRow); nbox.appendChild(exIn);
         const btns = el('<div style="display:flex;gap:6px;"></div>');
         const defs = [['ok','✓ Acceptée'],['no','✗ Fausse']]; if(x.t==='half') defs.splice(1,0,['half','½']);
         const paint = ()=>{ [...btns.children].forEach(b=>{ const on = b.dataset.v===verd[i]; b.style.background = on ? (b.dataset.v==='no'?'var(--seal)':'var(--celadon-dark)') : 'transparent'; b.style.color = on?'#fff':'var(--ink)'; }); };
