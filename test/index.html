@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-6';
+  var APP_VERSION = '2026-12-14-8';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1427,7 +1427,7 @@ async function renderReviewNoticeBanner(){
     const pr = PROGRESS[lid], rv = pr && pr.control && pr.control.review;
     if(!rv || rv.seen || (rv.status!=='validated' && rv.status!=='cancelled')) return;
     let html;
-    if(rv.status==='cancelled') html = `❌ Ton contrôle « ${escapeHtml(rv.lesson||'')} » a été annulé par ta professeure${rv.note?' : « '+escapeHtml(rv.note)+' »':''}. Tu peux le refaire.`;
+    if(rv.status==='cancelled') html = `❌ Ton contrôle « ${escapeHtml(rv.lesson||'')} » a été annulé par ta professeure${rv.note?' : « '+escapeHtml(rv.note)+' »':''}. Tu peux le refaire. 🔎 Tes erreurs sont visibles dans l\'onglet Contrôle de cette leçon.`;
     else if(rv.passedNow) html = `✅ Ton contrôle « ${escapeHtml(rv.lesson||'')} » est validé : <b>${fmtPts(rv.points)}/${rv.a.length}</b>, bravo ! 🧩 <b>Nouvelle pièce de puzzle !</b>`;
     else html = `Ton contrôle « ${escapeHtml(rv.lesson||'')} » est corrigé : <b>${fmtPts(rv.points)}/${rv.a.length}</b>. Il faut ${Math.round((rv.pass||0.8)*100)}% : revois le Cours et retente.`;
     if(rv.status==='validated' && (rv.a||[]).some(x=>x && (x.v==='no' || x.v==='half' || x.ex))) html += ' 🔎 Tu peux voir la correction de tes réponses dans l\'onglet Contrôle de cette leçon.';
@@ -1435,7 +1435,7 @@ async function renderReviewNoticeBanner(){
     const ok = el('<button class="btn ghost small">OK</button>');
     ok.onclick = async ()=>{ ok.disabled = true; const ctl = Object.assign({}, pr.control, { review:Object.assign({}, rv, { seen:true }) }); await sbUpsertProgress(lid, { control:ctl }); render(); };
     n.appendChild(ok);
-    if(rv.fix || rv.comment){
+    if(rv.fix || rv.comment || (rv.a||[]).some(x=>x && ((x.v||x.t)==='no' || (x.v||x.t)==='half' || x.ex))){
       const go = el('<button class="btn seal small">Voir ma correction</button>');
       go.onclick = async ()=>{
         go.disabled = true;
@@ -1472,7 +1472,8 @@ function diffFixHtml(orig, fixed){
   close(); return out;
 }
 function reviewFeedbackBlock(rv){
-  const noted = (rv && rv.status==='validated' && rv.a ? rv.a : []).filter(x=>x && (x.v==='no' || x.v==='half' || x.ex));
+  const vOf = x=> x.v || x.t;
+  const noted = (rv && (rv.status==='validated' || rv.status==='cancelled') && rv.a ? rv.a : []).filter(x=>x && (vOf(x)==='no' || vOf(x)==='half' || x.ex));
   if(!rv || !(rv.fix || rv.comment || noted.length)) return null;
   const b = el('<div class="note" style="margin-bottom:14px;border-color:var(--celadon-dark);"></div>');
   if(noted.length){
@@ -1480,8 +1481,8 @@ function reviewFeedbackBlock(rv){
     noted.forEach(x=>{
       const w = el(`<div style="padding:8px 0;border-top:1px solid var(--line);font-size:14px;"></div>`);
       w.appendChild(el(`<div>${escapeHtml(x.p)}</div>`));
-      w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">Ta réponse : <span class="kr">${escapeHtml(x.g||'—')}</span>${x.v==='ok'?' <b style="color:var(--celadon-dark);">✓ acceptée</b>':(x.v==='half'?' <b>½</b>':' <b style="color:var(--seal);">✗</b>')}</div>`));
-      if(x.v!=='ok') w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">✅ Bonne réponse : <span class="kr" style="font-weight:600;">${escapeHtml(x.a||'')}</span></div>`));
+      w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">Ta réponse : <span class="kr">${escapeHtml(x.g||'—')}</span>${vOf(x)==='ok'?' <b style="color:var(--celadon-dark);">✓ acceptée</b>':(vOf(x)==='half'?' <b>½</b>':' <b style="color:var(--seal);">✗</b>')}</div>`));
+      if(vOf(x)!=='ok') w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">✅ Bonne réponse : <span class="kr" style="font-weight:600;">${escapeHtml(x.a||'')}</span></div>`));
       if(x.ex) w.appendChild(el(`<div style="font-size:13px;margin-top:2px;white-space:pre-wrap;">💬 ${escapeHtml(x.ex)}</div>`));
       b.appendChild(w);
     });
@@ -1495,6 +1496,28 @@ function reviewFeedbackBlock(rv){
   return b;
 }
 let REVIEW_COUNT = 0, REVIEW_COUNT_AT = 0;
+// La professeure est prévenue d'un nouveau contrôle à valider même si elle reste longtemps sur la même page
+function reviewTabButton(){ return [...document.querySelectorAll('.level-tabs button')].find(b=>/Suivi élèves/.test(b.textContent)); }
+function showReviewToast(n){
+  const old = document.getElementById('review-toast'); if(old) old.remove();
+  const t = el(`<div id="review-toast" role="status" style="position:fixed;right:16px;bottom:16px;z-index:60;max-width:360px;background:var(--card);border:1.5px solid var(--seal);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:170px;font-size:14px;">🔔 <b>${n}</b> contrôle${n>1?'s':''} en attente de validation</span></div>`);
+  const go = el('<button class="btn celadon small">Voir</button>'); go.onclick = ()=>{ t.remove(); const b = reviewTabButton(); if(b) b.click(); };
+  const x = el('<button class="btn ghost small" aria-label="Fermer">✕</button>'); x.onclick = ()=> t.remove();
+  t.appendChild(go); t.appendChild(x); document.body.appendChild(t);
+}
+async function pollReviews(){
+  if(!PROFILE || PROFILE.role!=='teacher' || !SESSION || document.hidden) return;
+  try{
+    const r = await sb.from('progress').select('student_id', { count:'exact', head:true }).eq('control->review->>status','pending');
+    if(r.error || typeof r.count!=='number') return;
+    const was = REVIEW_COUNT; REVIEW_COUNT = r.count; REVIEW_COUNT_AT = Date.now();
+    const b = reviewTabButton(); if(b) b.textContent = '📊 Suivi élèves' + (REVIEW_COUNT ? ' ('+REVIEW_COUNT+')' : '');
+    if(REVIEW_COUNT > was) showReviewToast(REVIEW_COUNT);
+    if(!REVIEW_COUNT){ const old = document.getElementById('review-toast'); if(old) old.remove(); }
+  }catch(e){}
+}
+setInterval(pollReviews, 45000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollReviews(); });
 async function refreshReviewCount(force){
   if(!PROFILE || PROFILE.role!=='teacher') return;
   if(!force && Date.now()-REVIEW_COUNT_AT < 45000) return;
@@ -1508,15 +1531,15 @@ async function teacherReviewApply(row, decision, verdicts, note, fix, comment, n
   const ctl = Object.assign({}, row.control); const rv = Object.assign({}, ctl.review);
   rv.fix = (rv.text && fix && String(fix).trim() && String(fix).trim()!==String(rv.text).trim()) ? String(fix).trim().slice(0,1500) : '';
   rv.comment = String(comment||'').trim().slice(0,400);
+  rv.a = rv.a.map((x,i)=>{
+    const n = (notes && notes[i]) || {}, o = Object.assign({}, x, { v: verdicts[i] });
+    const ex = String(n.ex||'').trim().slice(0,600);
+    delete o.fx;
+    if(ex) o.ex = ex; else delete o.ex;
+    return o;
+  });
   if(decision==='cancel'){ rv.status = 'cancelled'; rv.note = String(note||'').slice(0,200); rv.seen = false; }
   else {
-    rv.a = rv.a.map((x,i)=>{
-      const n = (notes && notes[i]) || {}, o = Object.assign({}, x, { v: verdicts[i] });
-      const ex = String(n.ex||'').trim().slice(0,600);
-      delete o.fx;
-      if(ex) o.ex = ex; else delete o.ex;
-      return o;
-    });
     const points = rv.a.reduce((t,x)=>t+(x.v==='ok'?1:(x.v==='half'?0.5:0)),0);
     const ratio = rv.a.length ? points/rv.a.length : 0, passedNow = ratio >= (rv.pass||0.8);
     rv.status = 'validated'; rv.points = points; rv.passedNow = passedNow; rv.seen = false; rv.note = '';
@@ -1580,7 +1603,7 @@ function reviewPanel(){
       const cb = el('<button class="btn ghost">Annuler le contrôle</button>');
       const msg = el('<span style="font-size:12px;color:var(--ink-soft);"></span>');
       okb.onclick = async ()=>{ okb.disabled = cb.disabled = true; msg.textContent = 'Enregistrement…'; try{ await teacherReviewApply(row,'validate',verd,'',fixTa.value,comIn.value,notes); render(); }catch(e){ msg.textContent = 'Erreur : '+(e.message||e)+' (la migration SQL est-elle lancée ?)'; okb.disabled = cb.disabled = false; } };
-      cb.onclick = async ()=>{ okb.disabled = cb.disabled = true; msg.textContent = 'Enregistrement…'; try{ await teacherReviewApply(row,'cancel',verd,noteIn.value,fixTa.value,comIn.value); render(); }catch(e){ msg.textContent = 'Erreur : '+(e.message||e); okb.disabled = cb.disabled = false; } };
+      cb.onclick = async ()=>{ okb.disabled = cb.disabled = true; msg.textContent = 'Enregistrement…'; try{ await teacherReviewApply(row,'cancel',verd,noteIn.value,fixTa.value,comIn.value,notes); render(); }catch(e){ msg.textContent = 'Erreur : '+(e.message||e); okb.disabled = cb.disabled = false; } };
       bar.appendChild(okb); bar.appendChild(noteIn); bar.appendChild(cb); bar.appendChild(msg); detail.appendChild(bar);
     };
   });
