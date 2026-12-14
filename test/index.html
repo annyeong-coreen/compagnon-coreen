@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-5';
+  var APP_VERSION = '2026-12-14-6';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1430,7 +1430,7 @@ async function renderReviewNoticeBanner(){
     if(rv.status==='cancelled') html = `❌ Ton contrôle « ${escapeHtml(rv.lesson||'')} » a été annulé par ta professeure${rv.note?' : « '+escapeHtml(rv.note)+' »':''}. Tu peux le refaire.`;
     else if(rv.passedNow) html = `✅ Ton contrôle « ${escapeHtml(rv.lesson||'')} » est validé : <b>${fmtPts(rv.points)}/${rv.a.length}</b>, bravo ! 🧩 <b>Nouvelle pièce de puzzle !</b>`;
     else html = `Ton contrôle « ${escapeHtml(rv.lesson||'')} » est corrigé : <b>${fmtPts(rv.points)}/${rv.a.length}</b>. Il faut ${Math.round((rv.pass||0.8)*100)}% : revois le Cours et retente.`;
-    if(rv.status==='validated' && (rv.a||[]).some(x=>x && (x.fx||x.ex))) html += ' 🔎 Ta professeure a laissé des remarques sur tes réponses : va les lire dans l\'onglet Contrôle de cette leçon.';
+    if(rv.status==='validated' && (rv.a||[]).some(x=>x && (x.v==='no' || x.v==='half' || x.ex))) html += ' 🔎 Tu peux voir la correction de tes réponses dans l\'onglet Contrôle de cette leçon.';
     const n = el(`<div class="note" style="border-color:var(--celadon-dark);margin:0 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:200px;">${html}</span></div>`);
     const ok = el('<button class="btn ghost small">OK</button>');
     ok.onclick = async ()=>{ ok.disabled = true; const ctl = Object.assign({}, pr.control, { review:Object.assign({}, rv, { seen:true }) }); await sbUpsertProgress(lid, { control:ctl }); render(); };
@@ -1472,16 +1472,16 @@ function diffFixHtml(orig, fixed){
   close(); return out;
 }
 function reviewFeedbackBlock(rv){
-  const noted = (rv && rv.a ? rv.a : []).filter(x=>x && (x.fx || x.ex));
+  const noted = (rv && rv.status==='validated' && rv.a ? rv.a : []).filter(x=>x && (x.v==='no' || x.v==='half' || x.ex));
   if(!rv || !(rv.fix || rv.comment || noted.length)) return null;
   const b = el('<div class="note" style="margin-bottom:14px;border-color:var(--celadon-dark);"></div>');
   if(noted.length){
-    b.appendChild(el('<div style="font-weight:600;margin-bottom:8px;">🔎 Remarques de ta professeure sur tes réponses</div>'));
+    b.appendChild(el('<div style="font-weight:600;margin-bottom:8px;">🔎 Correction de tes réponses</div>'));
     noted.forEach(x=>{
       const w = el(`<div style="padding:8px 0;border-top:1px solid var(--line);font-size:14px;"></div>`);
       w.appendChild(el(`<div>${escapeHtml(x.p)}</div>`));
       w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">Ta réponse : <span class="kr">${escapeHtml(x.g||'—')}</span>${x.v==='ok'?' <b style="color:var(--celadon-dark);">✓ acceptée</b>':(x.v==='half'?' <b>½</b>':' <b style="color:var(--seal);">✗</b>')}</div>`));
-      if(x.fx) w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">✅ Bonne réponse : <span class="kr" style="font-weight:600;">${escapeHtml(x.fx)}</span></div>`));
+      if(x.v!=='ok') w.appendChild(el(`<div style="font-size:13px;margin-top:2px;">✅ Bonne réponse : <span class="kr" style="font-weight:600;">${escapeHtml(x.a||'')}</span></div>`));
       if(x.ex) w.appendChild(el(`<div style="font-size:13px;margin-top:2px;white-space:pre-wrap;">💬 ${escapeHtml(x.ex)}</div>`));
       b.appendChild(w);
     });
@@ -1512,8 +1512,8 @@ async function teacherReviewApply(row, decision, verdicts, note, fix, comment, n
   else {
     rv.a = rv.a.map((x,i)=>{
       const n = (notes && notes[i]) || {}, o = Object.assign({}, x, { v: verdicts[i] });
-      const fx = String(n.fx||'').trim().slice(0,300), ex = String(n.ex||'').trim().slice(0,600);
-      if(fx) o.fx = fx; else delete o.fx;
+      const ex = String(n.ex||'').trim().slice(0,600);
+      delete o.fx;
       if(ex) o.ex = ex; else delete o.ex;
       return o;
     });
@@ -1532,7 +1532,7 @@ function reviewPanel(){
   const box = el('<div class="section-block" style="border:1.5px solid var(--seal);border-radius:10px;padding:14px 18px;margin-bottom:26px;"></div>');
   box.appendChild(el(`<h3 style="margin-top:0;">📝 Contrôles à valider ${pend.length?'('+pend.length+')':''}</h3>`));
   if(!pend.length){ box.appendChild(el('<div style="color:var(--ink-soft);font-size:13px;">Aucun contrôle en attente.</div>')); return box; }
-  box.appendChild(el('<div class="note" style="margin-bottom:12px;">L\'outil a déjà corrigé. Regarde seulement les réponses jugées fausses : accepte celles qui sont bonnes, puis valide. Sous chaque réponse, tu peux écrire la bonne réponse et expliquer pourquoi (c\'est faux, ou petite erreur acceptée) : l\'élève le verra après validation. Si le texte ne correspond pas aux réponses, tu peux annuler le contrôle.</div>'));
+  box.appendChild(el('<div class="note" style="margin-bottom:12px;">L\'outil a déjà corrigé. Regarde seulement les réponses jugées fausses : accepte celles qui sont bonnes, puis valide. Sous chaque réponse, tu peux expliquer pourquoi (c\'est faux, ou petite erreur acceptée). Après validation, l\'élève voit ses erreurs avec la bonne réponse et ton explication. Si le texte ne correspond pas aux réponses, tu peux annuler le contrôle.</div>'));
   pend.forEach(row=>{
     const rv = row.control.review, prof = (ALL_PROFILES||[]).find(p=>p.id===row.student_id);
     const verd = rv.a.map(x=>x.t), notes = [];
@@ -1557,14 +1557,11 @@ function reviewPanel(){
       const upd = ()=>{ const pts = verd.reduce((t,v)=>t+(v==='ok'?1:v==='half'?0.5:0),0), ratio = pts/rv.a.length, okp = ratio>=(rv.pass||0.8); score.innerHTML = `Score avec tes corrections : ${fmtPts(pts)}/${rv.a.length} → ${okp?'<span style="color:var(--celadon-dark);">réussi ✅</span>':'<span style="color:var(--seal);">pas encore assez</span>'}`; };
       const mkRow = (x,i)=>{
         const r = el(`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);"><div style="flex:1;min-width:220px;font-size:14px;">${escapeHtml(x.p)}<br><span style="font-size:13px;">Élève : <span class="kr">${escapeHtml(x.g||'—')}</span> · Attendu : <span class="kr">${escapeHtml(x.a)}</span></span></div></div>`);
-        const nt = notes[i] || (notes[i] = { fx: x.fx||'', ex: x.ex||'' });
-        const nbox = el('<div style="flex-basis:100%;display:flex;flex-direction:column;gap:5px;margin-top:2px;"></div>');
-        const fxIn = el('<input type="text" lang="ko" data-ko="1" spellcheck="false" maxlength="300" placeholder="✅ Bonne réponse / réponse corrigée (facultatif)" style="flex:1;min-width:0;font-size:14px;">');
-        const fxRow = el('<div style="display:flex;align-items:center;"></div>'); fxRow.appendChild(fxIn);
-        const exIn = el('<textarea maxlength="600" placeholder="💬 Explication pour l\'élève : pourquoi c\'est faux, ou pourquoi c\'est une petite erreur (facultatif)" style="width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:inherit;"></textarea>');
-        fxIn.value = nt.fx; exIn.value = nt.ex;
-        fxIn.oninput = ()=>{ nt.fx = fxIn.value; }; exIn.oninput = ()=>{ nt.ex = exIn.value; };
-        nbox.appendChild(fxRow); nbox.appendChild(exIn);
+        const nt = notes[i] || (notes[i] = { ex: x.ex||'' });
+        const nbox = el('<div style="flex-basis:100%;margin-top:2px;"></div>');
+        const exIn = el('<textarea maxlength="600" placeholder="💬 Explication pour l\'élève (facultatif) : pourquoi c\'est faux, ou pourquoi c\'est une petite erreur acceptée" style="width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:inherit;"></textarea>');
+        exIn.value = nt.ex; exIn.oninput = ()=>{ nt.ex = exIn.value; };
+        nbox.appendChild(exIn);
         const btns = el('<div style="display:flex;gap:6px;"></div>');
         const defs = [['ok','✓ Acceptée'],['no','✗ Fausse']]; if(x.t==='half') defs.splice(1,0,['half','½']);
         const paint = ()=>{ [...btns.children].forEach(b=>{ const on = b.dataset.v===verd[i]; b.style.background = on ? (b.dataset.v==='no'?'var(--seal)':'var(--celadon-dark)') : 'transparent'; b.style.color = on?'#fff':'var(--ink)'; }); };
@@ -1744,7 +1741,7 @@ const TOUR_STEPS = [
 // for:'student' (élèves) ou for:'teacher' (professeure uniquement)
 const NEWS = [
   { id:'2026-12-14c', date:'2026-12-14', for:'teacher', title:'Nouveauté pour la professeure', items:[
-    ['💬','Corriger chaque réponse du contrôle','Sous chaque réponse, écris la bonne réponse et explique pourquoi (c\'est faux, ou petite erreur acceptée). L\'élève le voit après validation.']
+    ['💬','Corriger chaque réponse du contrôle','Sous chaque réponse, tu peux expliquer pourquoi (c\'est faux, ou petite erreur acceptée). Après validation, l\'élève voit ses erreurs avec la bonne réponse et ton explication.']
   ]},
   { id:'2026-12-14b', date:'2026-12-14', for:'teacher', title:'Nouveautés pour la professeure', items:[
     ['👪','Onglet « Cours en groupe » retiré','Il ne servait qu\'aux élèves. Tu crées toujours tes groupes dans « Suivi élèves » et tes leçons de groupe dans « Gérer les leçons ».'],
