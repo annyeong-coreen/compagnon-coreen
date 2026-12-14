@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-2';
+  var APP_VERSION = '2026-12-14-3';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1111,6 +1111,7 @@ async function renderOnce(){
   if(!SESSION){ app.appendChild(renderLogin()); return; }
   if(!PROFILE){ app.appendChild(el('<div class="empty-state">Chargement du profil…</div>')); return; }
   if(PROFILE.role==='student' && state.space==='groupe' && !PROFILE.group_id){ state.space='perso'; }
+  if(PROFILE.role==='teacher' && state.space==='groupe'){ state.space='inbox'; }   // la professeure gère les cours en groupe dans « Gérer les leçons »
 
   if(PROFILE.role==='student' && CONTROL_LOCKED_ELSEWHERE && CONTROL_GUARD.phase!=='active'){
     app.appendChild(renderHeader());
@@ -1715,7 +1716,8 @@ const TOUR_STEPS = [
 // Une note par mise à jour qui change quelque chose pour les élèves : courte (4 lignes max), en langage simple. La plus récente en premier.
 // for:'student' (élèves) ou for:'teacher' (professeure uniquement)
 const NEWS = [
-  { id:'2026-12-14', date:'2026-12-14', for:'teacher', title:'Nouveauté pour la professeure', items:[
+  { id:'2026-12-14b', date:'2026-12-14', for:'teacher', title:'Nouveautés pour la professeure', items:[
+    ['👪','Onglet « Cours en groupe » retiré','Il ne servait qu\'aux élèves. Tu crées toujours tes groupes dans « Suivi élèves » et tes leçons de groupe dans « Gérer les leçons ».'],
     ['📁','Déplacer une leçon','Dans « Gérer les leçons », le bouton « Déplacer » range une leçon d\'un élève dans un de ses dossiers (ou la sort du dossier).']
   ]},
   { id:'2026-12-10', date:'2026-12-10', for:'student', title:'Nouveautés du 10 décembre', items:[
@@ -1855,7 +1857,7 @@ async function renderAssignmentBanner(){
 function renderSpaceTabs(){
   const row = el('<div class="level-tabs" style="margin-bottom:18px;"></div>');
   const spaces = PROFILE.role==='teacher'
-    ? [['inbox', dmTabLabel('inbox')], ['groupe','Cours en groupe'], ['manage','➕ Gérer les leçons'], ['puzzles', puzzleTabLabel()], ['boutique','🎁 Boutique'], ['dashboard','📊 Suivi élèves'+(REVIEW_COUNT?' ('+REVIEW_COUNT+')':'')]]
+    ? [['inbox', dmTabLabel('inbox')], ['manage','➕ Gérer les leçons'], ['puzzles', puzzleTabLabel()], ['boutique','🎁 Boutique'], ['dashboard','📊 Suivi élèves'+(REVIEW_COUNT?' ('+REVIEW_COUNT+')':'')]]
     : [['perso','Mon parcours']].concat(PROFILE.group_id ? [['groupe','Cours en groupe']] : []).concat([['topik','🎓 TOPIK']]).concat([['dm', dmTabLabel('dm')]]);
   spaces.forEach(([key,label])=>{
     const b = el(`<button class="level-tab ${state.space===key?'active':''}" data-space="${key}">${label}</button>`);
@@ -5588,7 +5590,7 @@ function openAddNodeModal(node){
     }
     if(perso || node.space==='groupe'){
       modal.appendChild(el('<div style="font-weight:600;margin:16px 0 6px;">Pour un groupe :</div>'));
-      if(!(GROUPS||[]).length) modal.appendChild(el('<div class="note" style="font-size:12px;">Aucun groupe pour l\'instant (à créer dans « Cours en groupe »).</div>'));
+      if(!(GROUPS||[]).length) modal.appendChild(el('<div class="note" style="font-size:12px;">Aucun groupe pour l\'instant (à créer dans « Suivi élèves », rubrique Groupes).</div>'));
       else {
         const gsel = el('<select style="width:100%;margin-bottom:8px;"></select>');
         GROUPS.forEach(g=> gsel.appendChild(el(`<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`)));
@@ -5706,7 +5708,7 @@ async function renderManage(){
         const gr = el('<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>');
         GROUPS.forEach(g=>{ const b = el(`<button class="btn celadon small">👪 ${escapeHtml(g.name)}</button>`); b.onclick = ()=> startGroupLesson(g.id); gr.appendChild(b); });
         ch.appendChild(gr);
-      } else if(isG) ch.appendChild(el('<div class="note">Aucun groupe pour l\'instant : crée-en un dans l\'onglet « Cours en groupe ».</div>'));
+      } else if(isG) ch.appendChild(el('<div class="note">Aucun groupe pour l\'instant : crée-en un dans « Suivi élèves », rubrique Groupes.</div>'));
       if(isG){ const ball = el('<button class="btn ghost small">👪 Leçon pour tous les groupes</button>'); ball.onclick = ()=> startGroupLesson(null); ch.appendChild(ball); }
       ch.appendChild(el('<div style="font-size:12px;color:var(--ink-soft);margin-top:8px;">Une leçon pour un élève n\'est vue que par lui (et par toi). Une leçon commune est vue par tous les élèves du niveau, utile pour un thème commun comme les classificateurs.</div>'));
       wrap.appendChild(ch);
