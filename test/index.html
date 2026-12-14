@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-9';
+  var APP_VERSION = '2026-12-14-10';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1531,10 +1531,21 @@ function reviewFeedbackBlock(rv){
 let REVIEW_COUNT = 0, REVIEW_COUNT_AT = 0;
 // La professeure est prévenue d'un nouveau contrôle à valider même si elle reste longtemps sur la même page
 function reviewTabButton(){ return [...document.querySelectorAll('.level-tabs button')].find(b=>/Suivi élèves/.test(b.textContent)); }
+// Ouvre « Suivi élèves » avec les données à jour et descend sur les contrôles à valider (marche aussi si on y est déjà)
+async function goToReviews(){
+  try{
+    state.space = 'dashboard'; state.lessonId = null; state.controlResult = null; state.quizResult = null; state.tab = 'cours';
+    state.reviewMode = false; state.grammarMode = false; state.listenMode = false; state.puzzleMode = false; state.globalQuizMode = false; state.menuOpen = false;
+    ALL_STUDY_DAYS = null; ALL_PROFILES = await sbAllProfiles(); ALL_PROGRESS = await sbAllProgress(); ALL_GIFTS = await sbAllGifts(); await sbLoadShop(); GROUPS = await sbAllGroups();
+    unsubscribeChat();
+  }catch(e){}
+  render();
+  setTimeout(()=>{ const pn = document.getElementById('review-panel'); if(pn) pn.scrollIntoView({behavior:'smooth', block:'start'}); }, 80);
+}
 function showReviewToast(n){
   const old = document.getElementById('review-toast'); if(old) old.remove();
   const t = el(`<div id="review-toast" role="status" style="position:fixed;right:16px;bottom:16px;z-index:60;max-width:360px;background:var(--card);border:1.5px solid var(--seal);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:170px;font-size:14px;">🔔 <b>${n}</b> contrôle${n>1?'s':''} en attente de validation</span></div>`);
-  const go = el('<button class="btn celadon small">Voir</button>'); go.onclick = ()=>{ t.remove(); const b = reviewTabButton(); if(b) b.click(); };
+  const go = el('<button class="btn celadon small">Voir</button>'); go.onclick = ()=>{ t.remove(); goToReviews(); };
   const x = el('<button class="btn ghost small" aria-label="Fermer">✕</button>'); x.onclick = ()=> t.remove();
   t.appendChild(go); t.appendChild(x); document.body.appendChild(t);
 }
@@ -1585,7 +1596,7 @@ async function teacherReviewApply(row, decision, verdicts, note, fix, comment, n
 }
 function reviewPanel(){
   const pend = ALL_PROGRESS.filter(r=>r.control && r.control.review && r.control.review.status==='pending');
-  const box = el('<div class="section-block" style="border:1.5px solid var(--seal);border-radius:10px;padding:14px 18px;margin-bottom:26px;"></div>');
+  const box = el('<div id="review-panel" class="section-block" style="border:1.5px solid var(--seal);border-radius:10px;padding:14px 18px;margin-bottom:26px;"></div>');
   box.appendChild(el(`<h3 style="margin-top:0;">📝 Contrôles à valider ${pend.length?'('+pend.length+')':''}</h3>`));
   if(!pend.length){ box.appendChild(el('<div style="color:var(--ink-soft);font-size:13px;">Aucun contrôle en attente.</div>')); return box; }
   box.appendChild(el('<div class="note" style="margin-bottom:12px;">L\'outil a déjà corrigé. Regarde seulement les réponses jugées fausses : accepte celles qui sont bonnes, puis valide. Sous chaque réponse, tu peux expliquer pourquoi (c\'est faux, ou petite erreur acceptée). Après validation, l\'élève voit toute la correction, comme dans le contrôle. Le bouton « 👁 Voir ce que verra l\'élève » te montre le résultat. Si le texte ne correspond pas aux réponses, tu peux annuler le contrôle.</div>'));
