@@ -271,7 +271,7 @@ html[data-theme="dark"] .modal{background:var(--card);color:var(--ink);}
    si le numéro a changé, une bannière propose d'actualiser. Rien n'est rechargé automatiquement
    (pour ne jamais interrompre un exercice ou un message en cours d'écriture). */
 (function(){
-  var APP_VERSION = '2026-12-14-10';
+  var APP_VERSION = '2026-12-17-1';
   window.APP_VERSION = APP_VERSION;
   var shown = false, busy = false, lastCheck = 0;
   function showBanner(){
@@ -1561,7 +1561,42 @@ async function pollReviews(){
   }catch(e){}
 }
 setInterval(pollReviews, 45000);
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollReviews(); });
+// Élève : une nouvelle leçon (de groupe, personnelle ou de son niveau) s'annonce sans recharger la page
+let LESSON_TOAST_SEEN = new Set();
+function showLessonToast(list){
+  const old = document.getElementById('lesson-toast'); if(old) old.remove();
+  const l = list[0], n = list.length;
+  const t = el(`<div id="lesson-toast" role="status" style="position:fixed;right:16px;bottom:16px;z-index:60;max-width:360px;background:var(--card);border:1.5px solid var(--celadon-dark);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:170px;font-size:14px;">🆕 ${n>1 ? '<b>'+n+'</b> nouvelles leçons' : 'Nouvelle leçon : <b>'+escapeHtml(l.title)+'</b>'}</span></div>`);
+  const go = el('<button class="btn celadon small">Voir</button>');
+  go.onclick = ()=>{
+    t.remove();
+    if(CONTROL_GUARD && CONTROL_GUARD.phase==='active') return;
+    const lvl = l.space;
+    state.space = PERSO_LEVELS.includes(lvl) ? 'perso' : lvl; state.level = lvl; if(state.space==='perso') state.lastPersoLevel = lvl;
+    state.puzzleMode=false; state.reviewMode=false; state.grammarMode=false; state.listenMode=false; state.globalQuizMode=false;
+    state.lessonId = n===1 ? l.id : null; state.tab='cours'; state.controlResult=null; state.quizResult=null; state.exerciseIndex=0;
+    render();
+  };
+  const x = el('<button class="btn ghost small" aria-label="Fermer">✕</button>'); x.onclick = ()=> t.remove();
+  t.appendChild(go); t.appendChild(x); document.body.appendChild(t);
+}
+async function pollLessons(){
+  if(!PROFILE || PROFILE.role!=='student' || !SESSION || document.hidden) return;
+  if(CONTROL_GUARD && CONTROL_GUARD.phase==='active') return;
+  const spaces = Object.keys(LESSONS_CACHE); if(!spaces.length) return;
+  try{
+    const r = await sb.from('lessons').select('id,title,space,student_id,created_at').in('space', spaces);
+    if(r.error || !r.data) return;
+    const fresh = r.data.filter(l=> !(LESSONS_CACHE[l.space]||[]).some(x=>x.id===l.id) && !LESSON_TOAST_SEEN.has(l.id));
+    if(!fresh.length) return;
+    fresh.forEach(l=>LESSON_TOAST_SEEN.add(l.id));
+    new Set(fresh.map(l=>l.space)).forEach(sp=>{ delete LESSONS_CACHE[sp]; });
+    const mine = fresh.filter(l=>lessonIsNew(l));
+    if(mine.length) showLessonToast(mine);
+  }catch(e){}
+}
+setInterval(pollLessons, 60000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ pollReviews(); pollLessons(); } });
 async function refreshReviewCount(force){
   if(!PROFILE || PROFILE.role!=='teacher') return;
   if(!force && Date.now()-REVIEW_COUNT_AT < 45000) return;
@@ -1820,6 +1855,14 @@ const TOUR_STEPS = [
 // Une note par mise à jour qui change quelque chose pour les élèves : courte (4 lignes max), en langage simple. La plus récente en premier.
 // for:'student' (élèves) ou for:'teacher' (professeure uniquement)
 const NEWS = [
+  { id:'2026-12-17t', date:'2026-12-17', for:'teacher', title:'Nouveautés pour la professeure', items:[
+    ['👪','Cours en groupe, plus clair','Une carte par groupe, avec ses élèves et ses leçons (les plus récentes d\'abord) et son propre bouton « Nouvelle leçon pour ce groupe ».'],
+    ['⚠️','Leçon pour tous les groupes','C\'est devenu une exception : l\'outil te demande de confirmer, et ces leçons sont marquées en rouge.'],
+    ['🎯','Changer une leçon de groupe','Le bouton « Groupe / élèves » permet de réserver une leçon à un ou plusieurs groupes.']
+  ]},
+  { id:'2026-12-17s', date:'2026-12-17', for:'student', title:'Nouveauté du 17 décembre', items:[
+    ['🆕','Nouvelle leçon sans recharger','Quand ta professeure ajoute une leçon, un message s\'affiche tout de suite avec un bouton « Voir », sans recharger la page.']
+  ]},
   { id:'2026-12-14t', date:'2026-12-14', for:'teacher', title:'Nouveautés pour la professeure', items:[
     ['🔔','Contrôles en attente','Un message s\'affiche dès qu\'un élève termine un contrôle, même si tu restes sur la même page.'],
     ['💬','Corriger chaque réponse','Sous chaque réponse, explique pourquoi. L\'élève voit son contrôle corrigé (✅ 🟡 ❌) et toi, tu peux le prévisualiser avec « 👁 Voir ce que verra l\'élève ».'],
@@ -5605,6 +5648,45 @@ function topikResultsBlock(studentId){
 function manageNodeKey(n){ return n ? (n.folderId ? 'f:'+n.folderId : 'st:'+n.space+':'+n.studentId) : null; }
 function manageSelect(space, node){ state.level = space; state.mnode = node; state.mshowForm = false; state.lessonId = null; state.mgroup = null; }
 function startGroupLesson(gid){ state.mopen = state.mopen||{}; state.mopen['sp:groupe'] = true; manageSelect('groupe', null); state.mgroup = gid || null; state.mshowForm = true; render(); }
+// Page « Cours en groupe » (professeure) : une carte par groupe, avec ses élèves et ses leçons (les plus récentes d'abord)
+function confirmAllGroups(){ return confirm('Cette leçon sera vue par TOUS les groupes (Dimanche, Lundi…).\n\nPour un seul groupe, utilise plutôt le bouton « Nouvelle leçon pour ce groupe ».\n\nContinuer ?'); }
+function buildGroupCards(list, buildRow){
+  state.gopen = state.gopen || {};
+  const cont = el('<div class="mg-existing" style="margin-top:4px;"></div>');
+  const sorted = [...list].sort((a,b)=> String(b.created_at||'').localeCompare(String(a.created_at||'')) || (b.position||0)-(a.position||0));
+  const mkCard = (key, headHtml, lessons, btn, extra, dashed)=>{
+    const c = el(`<div class="section-block" style="border:1.5px ${dashed?'dashed':'solid'} var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px;"></div>`);
+    const top = el(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><div style="min-width:200px;flex:1;">${headHtml}</div></div>`);
+    if(btn) top.appendChild(btn);
+    c.appendChild(top);
+    if(extra) c.appendChild(extra);
+    if(lessons.length){
+      const all = !!state.gopen[key], shown = all ? lessons : lessons.slice(0,3);
+      const lst = el('<div style="margin-top:8px;"></div>');
+      shown.forEach(l=> lst.appendChild(buildRow(l)));
+      c.appendChild(lst);
+      if(lessons.length>3){
+        const t = el(`<button class="btn ghost small" style="margin-top:6px;">${all?'Masquer les plus anciennes':'Voir les '+(lessons.length-3)+' plus anciennes'}</button>`);
+        t.onclick = ()=>{ state.gopen[key] = !all; render(); };
+        c.appendChild(t);
+      }
+    } else c.appendChild(el('<div style="font-size:13px;color:var(--ink-soft);margin-top:8px;">Aucune leçon pour l\'instant.</div>'));
+    return c;
+  };
+  if(!(GROUPS||[]).length) cont.appendChild(el('<div class="note" style="margin-bottom:12px;">Aucun groupe pour l\'instant : crée-en un dans « Suivi élèves », rubrique Groupes.</div>'));
+  (GROUPS||[]).forEach(g=>{
+    const members = (ALL_PROFILES||[]).filter(p=>p.role==='student' && !p.archived && p.group_id===g.id);
+    const ls = sorted.filter(l=>l.group_id===g.id);
+    const nb = el('<button class="btn celadon small">➕ Nouvelle leçon pour ce groupe</button>'); nb.onclick = ()=> startGroupLesson(g.id);
+    cont.appendChild(mkCard('g:'+g.id, `<b style="font-size:15px;">👪 ${escapeHtml(g.name)}</b> <span style="font-size:12px;color:var(--ink-soft);">· ${members.length ? members.map(m=>escapeHtml(m.name)).join(', ') : 'aucun élève'} · ${ls.length} leçon${ls.length>1?'s':''}</span>`, ls, nb));
+  });
+  const all = sorted.filter(l=>!l.group_id);
+  const na = el('<button class="btn ghost small">Créer une leçon pour tous les groupes</button>');
+  na.onclick = ()=>{ if(confirmAllGroups()) startGroupLesson(null); };
+  const warn = all.length ? el('<div class="note" style="margin-top:8px;border-color:var(--seal);font-size:12.5px;">⚠️ Ces leçons sont vues par <b>tous</b> les groupes. Pour en réserver une à un seul groupe : « 🎯 Groupe / élèves », puis coche le groupe.</div>') : null;
+  cont.appendChild(mkCard('all', `<b>Leçons pour tous les groupes</b> <span style="font-size:12px;color:var(--ink-soft);">· rare : ${all.length} leçon${all.length>1?'s':''}</span>`, all, na, warn, true));
+  return cont;
+}
 function groupNameOf(id){ const g=(GROUPS||[]).find(x=>x.id===id); return g ? g.name : 'groupe'; }
 async function renderManageTree(box){
   state.mopen = state.mopen || {};
@@ -5685,7 +5767,7 @@ function openAddNodeModal(node){
     const perso = PERSO_LEVELS.includes(node.space);
     const spaceFor = (id)=>{ const pp = (ALL_PROFILES||[]).find(x=>x.id===id); return (perso && pp && PERSO_LEVELS.includes(pp.level)) ? pp.level : node.space; };
     const b1 = el(`<button class="btn ${perso?'ghost':'celadon'}" style="width:100%;margin-bottom:10px;">${perso?'👥 Leçon commune à tous les élèves de '+escapeHtml(LEVEL_LABELS[node.space]):'📘 Nouvelle leçon pour tous (leçon commune)'}</button>`); b1.onclick = ()=> go(node, true);
-    if(!perso) modal.appendChild(b1);
+    if(!perso && node.space!=='groupe') modal.appendChild(b1);
     if(node.space!=='groupe'){
       modal.appendChild(el(`<div style="font-weight:600;margin:12px 0 6px;">${perso?'Pour un seul élève (le plus courant) :':'Ou pour un seul élève :'}</div>`));
       const sel = el('<select id="an-student" style="width:100%;margin-bottom:8px;"></select>');
@@ -5708,6 +5790,11 @@ function openAddNodeModal(node){
         const bg2 = el('<button class="btn ghost">👪 Leçon pour ce groupe</button>'); bg2.onclick = ()=>{ close(); startGroupLesson(gsel.value); };
         modal.appendChild(bg2);
         modal.appendChild(el('<div class="note" style="font-size:12px;margin-top:6px;">Tous les membres du groupe la verront dans « Cours en groupe », y compris les futurs membres.</div>'));
+      }
+      if(node.space==='groupe'){
+        const ball = el('<button class="btn ghost small" style="margin-top:12px;">Leçon pour tous les groupes (rare)</button>');
+        ball.onclick = ()=>{ if(!confirmAllGroups()) return; close(); startGroupLesson(null); };
+        modal.appendChild(ball);
       }
     }
     if(perso){
@@ -5790,7 +5877,7 @@ async function renderManage(){
     const allL = await lessonsForLevel(state.level);
     manageNodeHeader(mnode, allL.filter(l=>l.student_id===mnode.studentId)).forEach(x=>wrap.appendChild(x));
   } else {
-    wrap.appendChild(el(`<h2 style="margin:0 0 6px;">Gérer les leçons — ${LEVEL_LABELS[state.level]}</h2>`));
+    wrap.appendChild(el(`<h2 class="${state.level==='groupe'?'mg-keep':''}" style="margin:0 0 6px;">Gérer les leçons — ${LEVEL_LABELS[state.level]}</h2>`));
   }
   if(state.level==='topik') wrap.appendChild(topikAdminBlock());
   if(!mnode && (PERSO_LEVELS.includes(state.level) || state.level==='groupe')){
@@ -5798,7 +5885,7 @@ async function renderManage(){
     if(state.mshowForm){
       const cn = el(`<div class="note mg-keep" style="margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="flex:1;min-width:200px;">${isG ? (state.mgroup ? '👪 <b>Leçon du groupe « '+escapeHtml(groupNameOf(state.mgroup))+' »</b> : seuls ses membres la verront (y compris les futurs membres).' : '👪 <b>Leçon pour tous les groupes</b> : tous les membres de tous les groupes la verront.') : '👥 <b>Leçon commune</b> : tous les élèves de '+escapeHtml(LEVEL_LABELS[state.level])+' la verront, y compris ceux qui arriveront plus tard.'}</span></div>`);
       const cc = el('<button class="btn ghost small">✕ Annuler</button>'); cc.onclick = ()=>{ state.mshowForm = false; render(); }; cn.appendChild(cc); wrap.appendChild(cn);
-    } else {
+    } else if(!isG){
       const ch = el('<div class="mg-keep section-block" style="border:1.5px dashed var(--celadon-dark);border-radius:10px;padding:16px 18px;margin-bottom:20px;"><h3 style="margin-top:0;">Pour qui est la nouvelle leçon ?</h3></div>');
       const sts = isG ? [] : (ALL_PROFILES||[]).filter(x=>x.role==='student' && !x.archived).sort((a,b)=>(b.level===state.level)-(a.level===state.level) || String(a.name).localeCompare(String(b.name)));
       if(!isG && !sts.length) ch.appendChild(el('<div class="note">Aucun élève pour l\'instant : crée un compte dans « Suivi élèves ».</div>'));
@@ -5930,11 +6017,11 @@ async function renderManage(){
   const list = (await lessonsForLevel(state.level)).filter(l=> mnode ? (l.student_id===mnode.studentId && (l.folder_id||null)===(mnode.folderId||null)) : !l.student_id);
   const existing = el('<div class="section-block mg-existing" style="margin-top:30px;"><h3>Leçons existantes</h3></div>');
   if(list.length===0){ existing.appendChild(el('<div class="empty-level">Aucune pour l\'instant.</div>')); }
-  list.forEach(l=>{
-    const row = el(`<div class="vocab-row" style="align-items:center;"><span>${escapeHtml(l.title)}${l.audio_url?' 🔊':''}${l.group_id?` <small style="opacity:.7;">· 👪 ${escapeHtml(groupNameOf(l.group_id))}</small>`:(l.space==='groupe'?' <small style="opacity:.7;">· tous les groupes</small>':'')}</span><span></span><span></span></div>`);
+  const buildRow = (l)=>{
+    const row = el(`<div class="vocab-row" style="align-items:center;"><span>${escapeHtml(l.title)}${l.audio_url?' 🔊':''}${l.group_id?` <small style="opacity:.7;">· 👪 ${escapeHtml(groupNameOf(l.group_id))}</small>`:(l.space==='groupe'?' <small style="color:var(--seal);">· ⚠️ tous les groupes</small>':'')}</span><span></span><span></span></div>`);
     const editBtn = el('<button class="btn ghost small">✏️ Modifier</button>');
     editBtn.onclick = ()=> openEditLessonModal(l);
-    const assignBtn = el('<button class="btn ghost small" style="margin-left:6px;">🎯 Assigner</button>');
+    const assignBtn = el(`<button class="btn ghost small" style="margin-left:6px;">🎯 ${l.space==='groupe'?'Groupe / élèves':'Assigner'}</button>`);
     assignBtn.onclick = ()=> openAssignLessonToStudentsModal(state.level, l.id, l.title);
     const audioBtn = el(`<button class="btn ghost small" style="margin-left:6px;">🎙️ ${l.audio_url?'Remplacer':'Ajouter'} audio</button>`);
     audioBtn.onclick = ()=> openLessonAudioModal(l);
@@ -5958,9 +6045,11 @@ async function renderManage(){
     if(l.student_id && FOLDERS_OK && (LESSON_FOLDERS||[]).some(f=>f.student_id===l.student_id && f.space===l.space)) row.lastElementChild.appendChild(moveBtn);
     row.lastElementChild.appendChild(printBtn);
     row.lastElementChild.appendChild(deleteBtn);
-    existing.appendChild(row);
-  });
-  wrap.appendChild(existing);
+    return row;
+  };
+  list.forEach(l=> existing.appendChild(buildRow(l)));
+  if(state.level==='groupe' && !mnode) wrap.appendChild(buildGroupCards(list, buildRow));
+  else wrap.appendChild(existing);
   const bbox = buildBackupBox(); bbox.classList.add('mg-bb'); wrap.appendChild(bbox);
   if(!state.mshowForm && (mnode || PERSO_LEVELS.includes(state.level) || state.level==='groupe')){
     [...wrap.children].forEach(c=>{ if(c.classList.contains('mg-keep') || c.classList.contains('mg-existing') || (!mnode && c.classList.contains('mg-bb'))) return; c.style.display='none'; });
@@ -6034,6 +6123,7 @@ function openDuplicateLessonModal(lesson){
     const row = { id, space:target, position:list.length+1, title: target===lesson.space ? lesson.title+' (copie)' : lesson.title,
       vowels:lesson.vowels||[], vocab:lesson.vocab||[], dialogue:lesson.dialogue||[], grammar:lesson.grammar||[], pass_score:lesson.pass_score, translations:lesson.translations||[], audio_url:lesson.audio_url||null };
     if(lesson.student_id){ row.student_id = lesson.student_id; if(target===lesson.space) row.folder_id = lesson.folder_id||null; }
+    if(lesson.group_id && target===lesson.space) row.group_id = lesson.group_id;   // une copie d'une leçon de groupe reste dans ce groupe
     const { error } = await sbAddLesson(row);
     if(error){ status.style.color='var(--danger)'; status.textContent = 'Erreur : '+error.message; go.disabled=false; return; }
     delete LESSONS_CACHE[target]; bg.remove(); render();
@@ -6239,6 +6329,8 @@ function openAssignLessonToStudentsModal(level, lessonId, title){
   const bg = el('<div class="modal-bg"></div>');
   const modal = el(`<div class="modal"><h3>Assigner "${escapeHtml(title)}"</h3></div>`);
   const inner = el('<div></div>');
+  const lessonRow = (LESSONS_CACHE[level]||[]).find(x=>x.id===lessonId);
+  if(level==='groupe' && lessonRow && !lessonRow.student_id) modal.appendChild(groupAssignBox(lessonRow, ()=> bg.remove()));
   modal.appendChild(inner);
   const cancel = el('<button class="btn ghost" style="margin-top:14px;">Fermer</button>');
   cancel.onclick = ()=> bg.remove();
@@ -6249,6 +6341,41 @@ function openAssignLessonToStudentsModal(level, lessonId, title){
   document.body.appendChild(bg);
 }
 
+// Réserver une leçon de groupe à un ou plusieurs groupes (plusieurs groupes cochés = une copie par groupe)
+function groupAssignBox(lesson, done){
+  const box = el('<div class="note" style="border-color:var(--gold);margin-bottom:14px;"><b>Groupes</b> — la leçon sera réservée aux groupes cochés (leurs membres, y compris les futurs). Si tu en coches plusieurs, elle est copiée pour chaque groupe.</div>');
+  const gs = GROUPS||[];
+  if(!gs.length){ box.appendChild(el('<div style="margin-top:8px;font-size:12px;">Aucun groupe pour l\'instant (à créer dans « Suivi élèves », rubrique Groupes).</div>')); return box; }
+  const list = el('<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;"></div>'); const checks = [];
+  gs.forEach(g=>{
+    const row = el(`<label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" ${g.id===lesson.group_id?'checked':''}> 👪 ${escapeHtml(g.name)}${g.id===lesson.group_id?' <small style="opacity:.7;">(groupe actuel)</small>':''}</label>`);
+    checks.push([row.querySelector('input'), g]); list.appendChild(row);
+  });
+  box.appendChild(list);
+  const status = el('<div style="font-size:12.5px;margin-top:8px;"></div>');
+  const btn = el('<button class="btn celadon small" style="margin-top:10px;">Réserver aux groupes cochés</button>');
+  btn.onclick = async ()=>{
+    const sel = checks.filter(([cb])=>cb.checked).map(([,g])=>g);
+    if(!sel.length){ status.style.color='var(--danger)'; status.textContent = 'Coche au moins un groupe.'; return; }
+    if(!confirm(`La leçon « ${lesson.title} » sera réservée à : ${sel.map(g=>g.name).join(', ')}.\nLes autres groupes ne la verront plus. Continuer ?`)) return;
+    btn.disabled = true; status.style.color='var(--ink-soft)'; status.textContent = 'Enregistrement…';
+    try{
+      const keep = sel.find(g=>g.id===lesson.group_id) || sel[0];
+      const u = await sb.from('lessons').update({ group_id: keep.id }).eq('id', lesson.id);
+      if(u.error) throw u.error;
+      const others = sel.filter(g=>g.id!==keep.id);
+      for(let i=0;i<others.length;i++){
+        const list2 = await lessonsForLevel('groupe');
+        const id = 'g' + (list2.length+1+i) + '-' + Date.now().toString(36) + i;
+        const row = { id, space:'groupe', group_id:others[i].id, position:list2.length+1+i, title:lesson.title, vowels:lesson.vowels||[], vocab:lesson.vocab||[], dialogue:lesson.dialogue||[], grammar:lesson.grammar||[], pass_score:lesson.pass_score, translations:lesson.translations||[], audio_url:lesson.audio_url||null };
+        const r = await sbAddLesson(row); if(r.error) throw r.error;
+      }
+      delete LESSONS_CACHE['groupe']; done(); render();
+    }catch(e){ status.style.color='var(--danger)'; status.textContent = 'Erreur : ' + (e.message||e); btn.disabled = false; }
+  };
+  box.appendChild(btn); box.appendChild(status);
+  return box;
+}
 function renderAssignAfterCreate(container, level, lessonId, title){
   container.innerHTML = '';
   const students = ALL_PROFILES.filter(p=>p.role==='student');
